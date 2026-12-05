@@ -11,11 +11,15 @@ use std::cell::RefCell;
 
 /// Sicherheitsnetz: ein Panic im Loeser wird zum Rhai-Fehler statt die Anwendung abzubrechen.
 fn guarded<T>(func: &str, run: impl FnOnce() -> T) -> RResult<T> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).map_err(|_| format!("{func}: interner Fehler im Loeser").into())
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+        .map_err(|_| format!("{func}: interner Fehler im Loeser").into())
 }
 
 fn converged(s: &TerminationStatus) -> bool {
-    matches!(s, TerminationStatus::Terminated(TerminationReason::SolverConverged))
+    matches!(
+        s,
+        TerminationStatus::Terminated(TerminationReason::SolverConverged)
+    )
 }
 
 #[export_module]
@@ -43,7 +47,11 @@ pub mod optim {
             match num(self.name, &out) {
                 Ok(Some(v)) => Ok(v),
                 _ => {
-                    let msg = format!("{}: Zielfunktion muss eine Zahl liefern, erhalten {}", self.name, out.type_name());
+                    let msg = format!(
+                        "{}: Zielfunktion muss eine Zahl liefern, erhalten {}",
+                        self.name,
+                        out.type_name()
+                    );
                     *self.error.borrow_mut() = Some(msg.clone());
                     Err(Error::msg(msg))
                 }
@@ -59,7 +67,10 @@ pub mod optim {
             // argmin 0.11 ruft cost() in NelderMead::init mit unwrap() auf. Damit ein Skriptfehler
             // keinen Panic ausloest, wird er gemerkt (self.0.error) und +inf geliefert; nach dem
             // Lauf wird der gemerkte Fehler gemeldet.
-            Ok(self.0.eval(Dynamic::from_array(from_vec(p))).unwrap_or(f64::INFINITY))
+            Ok(self
+                .0
+                .eval(Dynamic::from_array(from_vec(p)))
+                .unwrap_or(f64::INFINITY))
         }
     }
 
@@ -87,11 +98,20 @@ pub mod optim {
             p[i] = if p[i] != 0.0 { p[i] * 1.05 } else { 0.00025 };
             simplex.push(p);
         }
-        let solver = NelderMead::new(simplex).with_sd_tolerance(1e-12).map_err(|e| format!("fminsearch: {e}"))?;
+        let solver = NelderMead::new(simplex)
+            .with_sd_tolerance(1e-12)
+            .map_err(|e| format!("fminsearch: {e}"))?;
         let error = RefCell::new(None);
-        let problem = Multi(RhaiFn { ctx: &ctx, f: &func, name: "fminsearch", error: &error });
+        let problem = Multi(RhaiFn {
+            ctx: &ctx,
+            f: &func,
+            name: "fminsearch",
+            error: &error,
+        });
         let res = guarded("fminsearch", || {
-            Executor::new(problem, solver).configure(|s| s.max_iters(1000 * x0.len() as u64)).run()
+            Executor::new(problem, solver)
+                .configure(|s| s.max_iters(1000 * x0.len() as u64))
+                .run()
         })?;
         if let Some(e) = error.borrow().clone() {
             return Err(e.into());
@@ -102,10 +122,18 @@ pub mod optim {
         };
         let st = res.state();
         let mut out = Map::new();
-        out.insert("x".into(), Dynamic::from_array(from_vec(st.get_best_param().map(|v| v.as_slice()).unwrap_or(&[]))));
+        out.insert(
+            "x".into(),
+            Dynamic::from_array(from_vec(
+                st.get_best_param().map(|v| v.as_slice()).unwrap_or(&[]),
+            )),
+        );
         out.insert("fval".into(), f(st.get_best_cost()));
         out.insert("iterations".into(), Dynamic::from_int(st.get_iter() as INT));
-        out.insert("converged".into(), Dynamic::from_bool(converged(st.get_termination_status())));
+        out.insert(
+            "converged".into(),
+            Dynamic::from_bool(converged(st.get_termination_status())),
+        );
         Ok(out)
     }
 
@@ -118,8 +146,17 @@ pub mod optim {
             return err("fminbnd", "a muss kleiner als b sein");
         }
         let error = RefCell::new(None);
-        let problem = Scalar(RhaiFn { ctx: &ctx, f: &func, name: "fminbnd", error: &error });
-        let res = guarded("fminbnd", || Executor::new(problem, BrentOpt::new(a, b)).configure(|s| s.max_iters(500)).run())?;
+        let problem = Scalar(RhaiFn {
+            ctx: &ctx,
+            f: &func,
+            name: "fminbnd",
+            error: &error,
+        });
+        let res = guarded("fminbnd", || {
+            Executor::new(problem, BrentOpt::new(a, b))
+                .configure(|s| s.max_iters(500))
+                .run()
+        })?;
         if let Some(e) = error.borrow().clone() {
             return Err(e.into());
         }
@@ -132,7 +169,10 @@ pub mod optim {
         out.insert("x".into(), f(*st.get_best_param().unwrap_or(&f64::NAN)));
         out.insert("fval".into(), f(st.get_best_cost()));
         out.insert("iterations".into(), Dynamic::from_int(st.get_iter() as INT));
-        out.insert("converged".into(), Dynamic::from_bool(converged(st.get_termination_status())));
+        out.insert(
+            "converged".into(),
+            Dynamic::from_bool(converged(st.get_termination_status())),
+        );
         Ok(out)
     }
 
@@ -141,7 +181,12 @@ pub mod optim {
     pub fn fzero(ctx: NativeCallContext, func: FnPtr, a: Dynamic, b: Dynamic) -> RResult<Dynamic> {
         let (a, b) = (req("fzero", "a", &a)?, req("fzero", "b", &b)?);
         let error = RefCell::new(None);
-        let probe = RhaiFn { ctx: &ctx, f: &func, name: "fzero", error: &error };
+        let probe = RhaiFn {
+            ctx: &ctx,
+            f: &func,
+            name: "fzero",
+            error: &error,
+        };
         let (fa, fb) = (probe.eval(f(a)), probe.eval(f(b)));
         let (fa, fb) = match (fa, fb) {
             (Ok(x), Ok(y)) => (x, y),
@@ -154,11 +199,16 @@ pub mod optim {
             return Ok(f(b));
         }
         if fa.signum() == fb.signum() {
-            return err("fzero", format!("kein Vorzeichenwechsel: f({a})={fa}, f({b})={fb}"));
+            return err(
+                "fzero",
+                format!("kein Vorzeichenwechsel: f({a})={fa}, f({b})={fb}"),
+            );
         }
         let problem = Scalar(probe);
         let res = guarded("fzero", || {
-            Executor::new(problem, BrentRoot::new(a, b, 1e-14)).configure(|s| s.param(a).max_iters(500)).run()
+            Executor::new(problem, BrentRoot::new(a, b, 1e-14))
+                .configure(|s| s.param(a).max_iters(500))
+                .run()
         })?;
         if let Some(e) = error.borrow().clone() {
             return Err(e.into());

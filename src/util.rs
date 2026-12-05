@@ -67,7 +67,10 @@ pub fn vec_strict(func: &str, a: &Array) -> RResult<Vec<f64>> {
 /// Zwei Arrays paarweise; Paare mit `()` fallen weg.
 pub fn pairs(func: &str, a: &Array, b: &Array) -> RResult<(Vec<f64>, Vec<f64>)> {
     if a.len() != b.len() {
-        return err(func, format!("ungleiche Laengen {} und {}", a.len(), b.len()));
+        return err(
+            func,
+            format!("ungleiche Laengen {} und {}", a.len(), b.len()),
+        );
     }
     let mut x = Vec::with_capacity(a.len());
     let mut y = Vec::with_capacity(a.len());
@@ -101,7 +104,10 @@ pub fn to_dmatrix(func: &str, m: &Array) -> RResult<DMatrix<f64>> {
         match cols {
             None => cols = Some(vals.len()),
             Some(c) if c != vals.len() => {
-                return err(func, format!("Zeile {i} hat {} statt {c} Spalten", vals.len()));
+                return err(
+                    func,
+                    format!("Zeile {i} hat {} statt {c} Spalten", vals.len()),
+                );
             }
             _ => {}
         }
@@ -113,7 +119,9 @@ pub fn to_dmatrix(func: &str, m: &Array) -> RResult<DMatrix<f64>> {
 pub fn from_dmatrix(m: &DMatrix<f64>) -> Array {
     (0..m.nrows())
         .map(|i| {
-            let row: Array = (0..m.ncols()).map(|j| Dynamic::from_float(m[(i, j)])).collect();
+            let row: Array = (0..m.ncols())
+                .map(|j| Dynamic::from_float(m[(i, j)]))
+                .collect();
             Dynamic::from_array(row)
         })
         .collect()

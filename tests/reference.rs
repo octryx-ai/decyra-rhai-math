@@ -17,11 +17,21 @@ fn compare(path: &str, got: &Dynamic, exp: &Value, tol: f64) -> Result<(), Strin
     match exp {
         Value::Number(n) => {
             let e = n.as_f64().unwrap();
-            let g = got.as_float().ok().or_else(|| got.as_int().ok().map(|i| i as f64))
-                .ok_or_else(|| format!("{path}: Zahl erwartet, erhalten {} ({got})", got.type_name()))?;
+            let g = got
+                .as_float()
+                .ok()
+                .or_else(|| got.as_int().ok().map(|i| i as f64))
+                .ok_or_else(|| {
+                    format!(
+                        "{path}: Zahl erwartet, erhalten {} ({got})",
+                        got.type_name()
+                    )
+                })?;
             let scale = e.abs().max(1.0);
             if (g - e).abs() > tol * scale {
-                return Err(format!("{path}: erhalten {g}, erwartet {e} (Toleranz {tol})"));
+                return Err(format!(
+                    "{path}: erhalten {g}, erwartet {e} (Toleranz {tol})"
+                ));
             }
             Ok(())
         }
@@ -30,12 +40,23 @@ fn compare(path: &str, got: &Dynamic, exp: &Value, tol: f64) -> Result<(), Strin
             _ => Err(format!("{path}: erhalten {got}, erwartet {b}")),
         },
         Value::String(s) => {
-            if got.to_string() == *s { Ok(()) } else { Err(format!("{path}: erhalten {got:?}, erwartet {s:?}")) }
+            if got.to_string() == *s {
+                Ok(())
+            } else {
+                Err(format!("{path}: erhalten {got:?}, erwartet {s:?}"))
+            }
         }
         Value::Array(items) => {
-            let arr = got.clone().into_array().map_err(|t| format!("{path}: Array erwartet, erhalten {t}"))?;
+            let arr = got
+                .clone()
+                .into_array()
+                .map_err(|t| format!("{path}: Array erwartet, erhalten {t}"))?;
             if arr.len() != items.len() {
-                return Err(format!("{path}: Laenge {} statt {}", arr.len(), items.len()));
+                return Err(format!(
+                    "{path}: Laenge {} statt {}",
+                    arr.len(),
+                    items.len()
+                ));
             }
             for (i, (g, e)) in arr.iter().zip(items).enumerate() {
                 compare(&format!("{path}[{i}]"), g, e, tol)?;
@@ -43,9 +64,14 @@ fn compare(path: &str, got: &Dynamic, exp: &Value, tol: f64) -> Result<(), Strin
             Ok(())
         }
         Value::Object(fields) => {
-            let map = got.clone().try_cast::<rhai::Map>().ok_or_else(|| format!("{path}: Map erwartet, erhalten {}", got.type_name()))?;
+            let map = got
+                .clone()
+                .try_cast::<rhai::Map>()
+                .ok_or_else(|| format!("{path}: Map erwartet, erhalten {}", got.type_name()))?;
             for (k, e) in fields {
-                let g = map.get(k.as_str()).ok_or_else(|| format!("{path}: Feld '{k}' fehlt"))?;
+                let g = map
+                    .get(k.as_str())
+                    .ok_or_else(|| format!("{path}: Feld '{k}' fehlt"))?;
                 compare(&format!("{path}.{k}"), g, e, tol)?;
             }
             Ok(())
@@ -71,6 +97,12 @@ fn reference_values_match_scipy() {
             Err(err) => failures.push(format!("{expr}: Fehler {err}")),
         }
     }
-    assert!(failures.is_empty(), "{} von {} Faellen falsch:\n{}", failures.len(), cases.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} von {} Faellen falsch:\n{}",
+        failures.len(),
+        cases.len(),
+        failures.join("\n")
+    );
     println!("{} Referenzfaelle korrekt", cases.len());
 }

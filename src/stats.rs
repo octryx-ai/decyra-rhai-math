@@ -6,8 +6,8 @@
 use crate::util::*;
 use rhai::{Dynamic, Module};
 use statrs::distribution::{
-    Beta, Binomial, ChiSquared, Continuous, ContinuousCDF, Discrete, DiscreteCDF, Exp, FisherSnedecor, Gamma, LogNormal,
-    Normal, Poisson, StudentsT, Uniform,
+    Beta, Binomial, ChiSquared, Continuous, ContinuousCDF, Discrete, DiscreteCDF, Exp,
+    FisherSnedecor, Gamma, LogNormal, Normal, Poisson, StudentsT, Uniform,
 };
 
 fn bad(func: &str, e: impl std::fmt::Display) -> Box<rhai::EvalAltResult> {
@@ -16,7 +16,10 @@ fn bad(func: &str, e: impl std::fmt::Display) -> Box<rhai::EvalAltResult> {
 
 fn prob(func: &str, p: f64) -> RResult<f64> {
     if !(0.0..=1.0).contains(&p) {
-        return err(func, format!("Wahrscheinlichkeit p={p} liegt nicht in [0, 1]"));
+        return err(
+            func,
+            format!("Wahrscheinlichkeit p={p} liegt nicht in [0, 1]"),
+        );
     }
     Ok(p)
 }
@@ -40,12 +43,15 @@ fn reg2(m: &mut Module, name: &'static str, g: fn(f64, f64) -> RResult<f64>) {
 }
 
 fn reg3(m: &mut Module, name: &'static str, g: fn(f64, f64, f64) -> RResult<f64>) {
-    m.set_native_fn(name, move |a: Dynamic, b: Dynamic, c: Dynamic| -> RResult<Dynamic> {
-        match (num(name, &a)?, num(name, &b)?, num(name, &c)?) {
-            (Some(a), Some(b), Some(c)) => Ok(f(g(a, b, c)?)),
-            _ => Ok(unit()),
-        }
-    });
+    m.set_native_fn(
+        name,
+        move |a: Dynamic, b: Dynamic, c: Dynamic| -> RResult<Dynamic> {
+            match (num(name, &a)?, num(name, &b)?, num(name, &c)?) {
+                (Some(a), Some(b), Some(c)) => Ok(f(g(a, b, c)?)),
+                _ => Ok(unit()),
+            }
+        },
+    );
 }
 
 fn count(func: &str, k: f64) -> RResult<u64> {
@@ -61,66 +67,140 @@ pub fn scalar_module() -> Module {
     // Normalverteilung
     reg1(&mut m, "normpdf", |x| Ok(Normal::standard().pdf(x)));
     reg1(&mut m, "normcdf", |x| Ok(Normal::standard().cdf(x)));
-    reg1(&mut m, "norminv", |p| Ok(Normal::standard().inverse_cdf(prob("norminv", p)?)));
-    reg3(&mut m, "normpdf", |x, mu, s| Ok(Normal::new(mu, s).map_err(|e| bad("normpdf", e))?.pdf(x)));
-    reg3(&mut m, "normcdf", |x, mu, s| Ok(Normal::new(mu, s).map_err(|e| bad("normcdf", e))?.cdf(x)));
+    reg1(&mut m, "norminv", |p| {
+        Ok(Normal::standard().inverse_cdf(prob("norminv", p)?))
+    });
+    reg3(&mut m, "normpdf", |x, mu, s| {
+        Ok(Normal::new(mu, s).map_err(|e| bad("normpdf", e))?.pdf(x))
+    });
+    reg3(&mut m, "normcdf", |x, mu, s| {
+        Ok(Normal::new(mu, s).map_err(|e| bad("normcdf", e))?.cdf(x))
+    });
     reg3(&mut m, "norminv", |p, mu, s| {
-        Ok(Normal::new(mu, s).map_err(|e| bad("norminv", e))?.inverse_cdf(prob("norminv", p)?))
+        Ok(Normal::new(mu, s)
+            .map_err(|e| bad("norminv", e))?
+            .inverse_cdf(prob("norminv", p)?))
     });
     // Student-t
-    reg2(&mut m, "tpdf", |x, nu| Ok(StudentsT::new(0.0, 1.0, nu).map_err(|e| bad("tpdf", e))?.pdf(x)));
-    reg2(&mut m, "tcdf", |x, nu| Ok(StudentsT::new(0.0, 1.0, nu).map_err(|e| bad("tcdf", e))?.cdf(x)));
+    reg2(&mut m, "tpdf", |x, nu| {
+        Ok(StudentsT::new(0.0, 1.0, nu)
+            .map_err(|e| bad("tpdf", e))?
+            .pdf(x))
+    });
+    reg2(&mut m, "tcdf", |x, nu| {
+        Ok(StudentsT::new(0.0, 1.0, nu)
+            .map_err(|e| bad("tcdf", e))?
+            .cdf(x))
+    });
     reg2(&mut m, "tinv", |p, nu| {
-        Ok(StudentsT::new(0.0, 1.0, nu).map_err(|e| bad("tinv", e))?.inverse_cdf(prob("tinv", p)?))
+        Ok(StudentsT::new(0.0, 1.0, nu)
+            .map_err(|e| bad("tinv", e))?
+            .inverse_cdf(prob("tinv", p)?))
     });
     // Chi-Quadrat
-    reg2(&mut m, "chi2pdf", |x, k| Ok(ChiSquared::new(k).map_err(|e| bad("chi2pdf", e))?.pdf(x)));
-    reg2(&mut m, "chi2cdf", |x, k| Ok(ChiSquared::new(k).map_err(|e| bad("chi2cdf", e))?.cdf(x)));
+    reg2(&mut m, "chi2pdf", |x, k| {
+        Ok(ChiSquared::new(k).map_err(|e| bad("chi2pdf", e))?.pdf(x))
+    });
+    reg2(&mut m, "chi2cdf", |x, k| {
+        Ok(ChiSquared::new(k).map_err(|e| bad("chi2cdf", e))?.cdf(x))
+    });
     reg2(&mut m, "chi2inv", |p, k| {
-        Ok(ChiSquared::new(k).map_err(|e| bad("chi2inv", e))?.inverse_cdf(prob("chi2inv", p)?))
+        Ok(ChiSquared::new(k)
+            .map_err(|e| bad("chi2inv", e))?
+            .inverse_cdf(prob("chi2inv", p)?))
     });
     // F
-    reg3(&mut m, "fpdf", |x, a, b| Ok(FisherSnedecor::new(a, b).map_err(|e| bad("fpdf", e))?.pdf(x)));
-    reg3(&mut m, "fcdf", |x, a, b| Ok(FisherSnedecor::new(a, b).map_err(|e| bad("fcdf", e))?.cdf(x)));
+    reg3(&mut m, "fpdf", |x, a, b| {
+        Ok(FisherSnedecor::new(a, b)
+            .map_err(|e| bad("fpdf", e))?
+            .pdf(x))
+    });
+    reg3(&mut m, "fcdf", |x, a, b| {
+        Ok(FisherSnedecor::new(a, b)
+            .map_err(|e| bad("fcdf", e))?
+            .cdf(x))
+    });
     reg3(&mut m, "finv", |p, a, b| {
-        Ok(FisherSnedecor::new(a, b).map_err(|e| bad("finv", e))?.inverse_cdf(prob("finv", p)?))
+        Ok(FisherSnedecor::new(a, b)
+            .map_err(|e| bad("finv", e))?
+            .inverse_cdf(prob("finv", p)?))
     });
     // Exponential (mu = Mittelwert)
-    reg2(&mut m, "exppdf", |x, mu| Ok(Exp::new(1.0 / mu).map_err(|e| bad("exppdf", e))?.pdf(x)));
-    reg2(&mut m, "expcdf", |x, mu| Ok(Exp::new(1.0 / mu).map_err(|e| bad("expcdf", e))?.cdf(x)));
+    reg2(&mut m, "exppdf", |x, mu| {
+        Ok(Exp::new(1.0 / mu).map_err(|e| bad("exppdf", e))?.pdf(x))
+    });
+    reg2(&mut m, "expcdf", |x, mu| {
+        Ok(Exp::new(1.0 / mu).map_err(|e| bad("expcdf", e))?.cdf(x))
+    });
     reg2(&mut m, "expinv", |p, mu| {
-        Ok(Exp::new(1.0 / mu).map_err(|e| bad("expinv", e))?.inverse_cdf(prob("expinv", p)?))
+        Ok(Exp::new(1.0 / mu)
+            .map_err(|e| bad("expinv", e))?
+            .inverse_cdf(prob("expinv", p)?))
     });
     // Gleichverteilung
-    reg3(&mut m, "unifpdf", |x, a, b| Ok(Uniform::new(a, b).map_err(|e| bad("unifpdf", e))?.pdf(x)));
-    reg3(&mut m, "unifcdf", |x, a, b| Ok(Uniform::new(a, b).map_err(|e| bad("unifcdf", e))?.cdf(x)));
+    reg3(&mut m, "unifpdf", |x, a, b| {
+        Ok(Uniform::new(a, b).map_err(|e| bad("unifpdf", e))?.pdf(x))
+    });
+    reg3(&mut m, "unifcdf", |x, a, b| {
+        Ok(Uniform::new(a, b).map_err(|e| bad("unifcdf", e))?.cdf(x))
+    });
     // Gamma (a = Form, b = Skala)
-    reg3(&mut m, "gampdf", |x, a, b| Ok(Gamma::new(a, 1.0 / b).map_err(|e| bad("gampdf", e))?.pdf(x)));
-    reg3(&mut m, "gamcdf", |x, a, b| Ok(Gamma::new(a, 1.0 / b).map_err(|e| bad("gamcdf", e))?.cdf(x)));
+    reg3(&mut m, "gampdf", |x, a, b| {
+        Ok(Gamma::new(a, 1.0 / b).map_err(|e| bad("gampdf", e))?.pdf(x))
+    });
+    reg3(&mut m, "gamcdf", |x, a, b| {
+        Ok(Gamma::new(a, 1.0 / b).map_err(|e| bad("gamcdf", e))?.cdf(x))
+    });
     reg3(&mut m, "gaminv", |p, a, b| {
-        Ok(Gamma::new(a, 1.0 / b).map_err(|e| bad("gaminv", e))?.inverse_cdf(prob("gaminv", p)?))
+        Ok(Gamma::new(a, 1.0 / b)
+            .map_err(|e| bad("gaminv", e))?
+            .inverse_cdf(prob("gaminv", p)?))
     });
     // Beta
-    reg3(&mut m, "betapdf", |x, a, b| Ok(Beta::new(a, b).map_err(|e| bad("betapdf", e))?.pdf(x)));
-    reg3(&mut m, "betacdf", |x, a, b| Ok(Beta::new(a, b).map_err(|e| bad("betacdf", e))?.cdf(x)));
+    reg3(&mut m, "betapdf", |x, a, b| {
+        Ok(Beta::new(a, b).map_err(|e| bad("betapdf", e))?.pdf(x))
+    });
+    reg3(&mut m, "betacdf", |x, a, b| {
+        Ok(Beta::new(a, b).map_err(|e| bad("betacdf", e))?.cdf(x))
+    });
     reg3(&mut m, "betainv", |p, a, b| {
-        Ok(Beta::new(a, b).map_err(|e| bad("betainv", e))?.inverse_cdf(prob("betainv", p)?))
+        Ok(Beta::new(a, b)
+            .map_err(|e| bad("betainv", e))?
+            .inverse_cdf(prob("betainv", p)?))
     });
     // Lognormal
-    reg3(&mut m, "lognpdf", |x, mu, s| Ok(LogNormal::new(mu, s).map_err(|e| bad("lognpdf", e))?.pdf(x)));
-    reg3(&mut m, "logncdf", |x, mu, s| Ok(LogNormal::new(mu, s).map_err(|e| bad("logncdf", e))?.cdf(x)));
+    reg3(&mut m, "lognpdf", |x, mu, s| {
+        Ok(LogNormal::new(mu, s).map_err(|e| bad("lognpdf", e))?.pdf(x))
+    });
+    reg3(&mut m, "logncdf", |x, mu, s| {
+        Ok(LogNormal::new(mu, s).map_err(|e| bad("logncdf", e))?.cdf(x))
+    });
     reg3(&mut m, "logninv", |p, mu, s| {
-        Ok(LogNormal::new(mu, s).map_err(|e| bad("logninv", e))?.inverse_cdf(prob("logninv", p)?))
+        Ok(LogNormal::new(mu, s)
+            .map_err(|e| bad("logninv", e))?
+            .inverse_cdf(prob("logninv", p)?))
     });
     // Poisson
-    reg2(&mut m, "poisspdf", |k, l| Ok(Poisson::new(l).map_err(|e| bad("poisspdf", e))?.pmf(count("poisspdf", k)?)));
-    reg2(&mut m, "poisscdf", |k, l| Ok(Poisson::new(l).map_err(|e| bad("poisscdf", e))?.cdf(count("poisscdf", k)?)));
+    reg2(&mut m, "poisspdf", |k, l| {
+        Ok(Poisson::new(l)
+            .map_err(|e| bad("poisspdf", e))?
+            .pmf(count("poisspdf", k)?))
+    });
+    reg2(&mut m, "poisscdf", |k, l| {
+        Ok(Poisson::new(l)
+            .map_err(|e| bad("poisscdf", e))?
+            .cdf(count("poisscdf", k)?))
+    });
     // Binomial
     reg3(&mut m, "binopdf", |k, n, p| {
-        Ok(Binomial::new(p, count("binopdf", n)?).map_err(|e| bad("binopdf", e))?.pmf(count("binopdf", k)?))
+        Ok(Binomial::new(p, count("binopdf", n)?)
+            .map_err(|e| bad("binopdf", e))?
+            .pmf(count("binopdf", k)?))
     });
     reg3(&mut m, "binocdf", |k, n, p| {
-        Ok(Binomial::new(p, count("binocdf", n)?).map_err(|e| bad("binocdf", e))?.cdf(count("binocdf", k)?))
+        Ok(Binomial::new(p, count("binocdf", n)?)
+            .map_err(|e| bad("binocdf", e))?
+            .cdf(count("binocdf", k)?))
     });
     // Spezialfunktionen
     reg1(&mut m, "gamma", |x| Ok(statrs::function::gamma::gamma(x)));
@@ -130,7 +210,12 @@ pub fn scalar_module() -> Module {
         }
         Ok(statrs::function::gamma::ln_gamma(x))
     });
-    reg2(&mut m, "beta", |a, b| { if a <= 0.0 || b <= 0.0 { return err("beta", "a und b muessen > 0 sein"); } Ok(statrs::function::beta::beta(a, b)) });
+    reg2(&mut m, "beta", |a, b| {
+        if a <= 0.0 || b <= 0.0 {
+            return err("beta", "a und b muessen > 0 sein");
+        }
+        Ok(statrs::function::beta::beta(a, b))
+    });
     reg1(&mut m, "erf", |x| Ok(statrs::function::erf::erf(x)));
     reg1(&mut m, "erfc", |x| Ok(statrs::function::erf::erfc(x)));
     reg1(&mut m, "erfinv", |x| {
@@ -141,7 +226,6 @@ pub fn scalar_module() -> Module {
     });
     m
 }
-
 
 use rhai::{Array, Map};
 
@@ -161,7 +245,10 @@ fn sample_var(x: &[f64]) -> f64 {
 
 fn need(func: &str, x: &[f64], n: usize) -> RResult<()> {
     if x.len() < n {
-        return err(func, format!("mindestens {n} Werte noetig, vorhanden {}", x.len()));
+        return err(
+            func,
+            format!("mindestens {n} Werte noetig, vorhanden {}", x.len()),
+        );
     }
     Ok(())
 }
@@ -182,7 +269,11 @@ fn pearson(x: &[f64], y: &[f64]) -> f64 {
 /// Raenge mit Durchschnittsrang bei Gleichstand (1-basiert).
 fn ranks(x: &[f64]) -> Vec<f64> {
     let mut idx: Vec<usize> = (0..x.len()).collect();
-    idx.sort_by(|a, b| x[*a].partial_cmp(&x[*b]).unwrap_or(std::cmp::Ordering::Equal));
+    idx.sort_by(|a, b| {
+        x[*a]
+            .partial_cmp(&x[*b])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let mut r = vec![0.0; x.len()];
     let mut i = 0;
     while i < idx.len() {
@@ -213,7 +304,9 @@ fn columns(func: &str, m: &Array) -> RResult<Vec<Vec<f64>>> {
     if d.nrows() < 2 {
         return err(func, "mindestens 2 Zeilen (Beobachtungen) noetig");
     }
-    Ok((0..d.ncols()).map(|j| d.column(j).iter().copied().collect()).collect())
+    Ok((0..d.ncols())
+        .map(|j| d.column(j).iter().copied().collect())
+        .collect())
 }
 
 fn quantile_sorted(s: &[f64], p: f64) -> f64 {
@@ -224,7 +317,9 @@ fn quantile_sorted(s: &[f64], p: f64) -> f64 {
 }
 
 fn chi2_result(stat: f64, df: f64) -> RResult<Map> {
-    let p = ChiSquared::new(df).map_err(|e| format!("chi2: {e}"))?.sf(stat);
+    let p = ChiSquared::new(df)
+        .map_err(|e| format!("chi2: {e}"))?
+        .sf(stat);
     Ok(result(&[("chi2", stat), ("df", df), ("p", p)]))
 }
 
@@ -280,7 +375,12 @@ pub mod stats {
             return Ok(unit());
         }
         let (ma, mb) = (mean_of(&a), mean_of(&b));
-        Ok(f(a.iter().zip(&b).map(|(p, q)| (p - ma) * (q - mb)).sum::<f64>() / (a.len() as f64 - 1.0)))
+        Ok(f(a
+            .iter()
+            .zip(&b)
+            .map(|(p, q)| (p - ma) * (q - mb))
+            .sum::<f64>()
+            / (a.len() as f64 - 1.0)))
     }
 
     /// Kovarianzmatrix; Spalten = Variablen, Zeilen = Beobachtungen.
@@ -292,7 +392,11 @@ pub mod stats {
         for i in 0..k {
             for j in 0..k {
                 let (mi, mj) = (mean_of(&cols[i]), mean_of(&cols[j]));
-                out[(i, j)] = cols[i].iter().zip(&cols[j]).map(|(a, b)| (a - mi) * (b - mj)).sum::<f64>()
+                out[(i, j)] = cols[i]
+                    .iter()
+                    .zip(&cols[j])
+                    .map(|(a, b)| (a - mi) * (b - mj))
+                    .sum::<f64>()
                     / (cols[i].len() as f64 - 1.0);
             }
         }
@@ -304,7 +408,13 @@ pub mod stats {
     pub fn corrcoef(m: Array) -> RResult<Array> {
         let cols = columns("corrcoef", &m)?;
         let k = cols.len();
-        let out = nalgebra::DMatrix::<f64>::from_fn(k, k, |i, j| if i == j { 1.0 } else { pearson(&cols[i], &cols[j]) });
+        let out = nalgebra::DMatrix::<f64>::from_fn(k, k, |i, j| {
+            if i == j {
+                1.0
+            } else {
+                pearson(&cols[i], &cols[j])
+            }
+        });
         Ok(from_dmatrix(&out))
     }
 
@@ -315,10 +425,12 @@ pub mod stats {
         need("zscore", &v, 2)?;
         let (m, s) = (mean_of(&v), sample_var(&v).sqrt());
         x.iter()
-            .map(|d| Ok(match num("zscore", d)? {
-                Some(val) => f((val - m) / s),
-                None => unit(),
-            }))
+            .map(|d| {
+                Ok(match num("zscore", d)? {
+                    Some(val) => f((val - m) / s),
+                    None => unit(),
+                })
+            })
             .collect()
     }
 
@@ -339,7 +451,9 @@ pub mod stats {
         };
         if p.is_array() {
             let ps = vec_strict("quantile", &p.into_array().unwrap_or_default())?;
-            Ok(Dynamic::from_array(ps.into_iter().map(one).collect::<RResult<Array>>()?))
+            Ok(Dynamic::from_array(
+                ps.into_iter().map(one).collect::<RResult<Array>>()?,
+            ))
         } else {
             match num("quantile", &p)? {
                 Some(p) => one(p),
@@ -359,7 +473,13 @@ pub mod stats {
         if n == 0 {
             return unit();
         }
-        f(-counts.values().map(|c| { let p = *c as f64 / n as f64; p * p.log2() }).sum::<f64>())
+        f(-counts
+            .values()
+            .map(|c| {
+                let p = *c as f64 / n as f64;
+                p * p.log2()
+            })
+            .sum::<f64>())
     }
 
     /// Gini-Koeffizient (Werte >= 0).
@@ -378,7 +498,11 @@ pub mod stats {
         }
         v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let n = v.len() as f64;
-        let weighted: f64 = v.iter().enumerate().map(|(i, a)| (i as f64 + 1.0) * a).sum();
+        let weighted: f64 = v
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (i as f64 + 1.0) * a)
+            .sum();
         Ok(f(2.0 * weighted / (n * total) - (n + 1.0) / n))
     }
 
@@ -403,7 +527,11 @@ pub mod stats {
         need("ttest", &v, 2)?;
         let n = v.len() as f64;
         let t = (mean_of(&v) - mu) / (sample_var(&v).sqrt() / n.sqrt());
-        Ok(result(&[("t", t), ("df", n - 1.0), ("p", two_sided_t(t, n - 1.0))]))
+        Ok(result(&[
+            ("t", t),
+            ("df", n - 1.0),
+            ("p", two_sided_t(t, n - 1.0)),
+        ]))
     }
 
     #[rhai_fn(name = "ttest", return_raw)]
@@ -444,7 +572,10 @@ pub mod stats {
             return err("ztest", "sigma muss > 0 sein");
         }
         let z = (mean_of(&v) - mu) / (sigma / (v.len() as f64).sqrt());
-        Ok(result(&[("z", z), ("p", 2.0 * Normal::standard().sf(z.abs()))]))
+        Ok(result(&[
+            ("z", z),
+            ("p", 2.0 * Normal::standard().sf(z.abs())),
+        ]))
     }
 
     /// Chi-Quadrat-Anpassungstest, erwartet gleichverteilt: #{chi2, df, p}.
@@ -453,7 +584,10 @@ pub mod stats {
         let o = vec_strict("chi2gof", &observed)?;
         need("chi2gof", &o, 2)?;
         let e = o.iter().sum::<f64>() / o.len() as f64;
-        chi2_result(o.iter().map(|v| (v - e).powi(2) / e).sum(), o.len() as f64 - 1.0)
+        chi2_result(
+            o.iter().map(|v| (v - e).powi(2) / e).sum(),
+            o.len() as f64 - 1.0,
+        )
     }
 
     /// Chi-Quadrat-Anpassungstest mit erwarteten Haeufigkeiten: #{chi2, df, p}.
@@ -462,12 +596,18 @@ pub mod stats {
         let o = vec_strict("chi2gof", &observed)?;
         let e = vec_strict("chi2gof", &expected)?;
         if o.len() != e.len() || o.len() < 2 {
-            return err("chi2gof", "observed und expected brauchen gleiche Laenge >= 2");
+            return err(
+                "chi2gof",
+                "observed und expected brauchen gleiche Laenge >= 2",
+            );
         }
         if e.iter().any(|v| *v <= 0.0) {
             return err("chi2gof", "erwartete Haeufigkeiten muessen > 0 sein");
         }
-        chi2_result(o.iter().zip(&e).map(|(a, b)| (a - b).powi(2) / b).sum(), o.len() as f64 - 1.0)
+        chi2_result(
+            o.iter().zip(&e).map(|(a, b)| (a - b).powi(2) / b).sum(),
+            o.len() as f64 - 1.0,
+        )
     }
 
     /// Chi-Quadrat-Unabhaengigkeitstest fuer eine Kontingenztafel (ohne Yates-Korrektur).
@@ -503,7 +643,9 @@ pub mod stats {
         need("ci_mean", &v, 2)?;
         let n = v.len() as f64;
         let m = mean_of(&v);
-        let q = StudentsT::new(0.0, 1.0, n - 1.0).expect("df>0").inverse_cdf(0.5 + level / 2.0);
+        let q = StudentsT::new(0.0, 1.0, n - 1.0)
+            .expect("df>0")
+            .inverse_cdf(0.5 + level / 2.0);
         let h = q * sample_var(&v).sqrt() / n.sqrt();
         Ok(result(&[("mean", m), ("lower", m - h), ("upper", m + h)]))
     }

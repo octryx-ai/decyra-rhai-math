@@ -56,7 +56,9 @@ pub mod text {
     #[rhai_fn(return_raw)]
     pub fn regex_match(text: Dynamic, pattern: ImmutableString) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
-        Ok(Dynamic::from_bool(compiled("regex_match", &pattern)?.is_match(&t)))
+        Ok(Dynamic::from_bool(
+            compiled("regex_match", &pattern)?.is_match(&t),
+        ))
     }
 
     /// Erste Fundstelle: erste Gruppe, falls vorhanden, sonst der ganze Treffer; kein Treffer -> ().
@@ -65,7 +67,11 @@ pub mod text {
         let Some(t) = s(&text) else { return Ok(unit()) };
         let r = compiled("regex_extract", &pattern)?;
         Ok(match r.captures(&t) {
-            Some(c) => c.get(1).or_else(|| c.get(0)).map(|m| Dynamic::from(m.as_str().to_string())).unwrap_or(unit()),
+            Some(c) => c
+                .get(1)
+                .or_else(|| c.get(0))
+                .map(|m| Dynamic::from(m.as_str().to_string()))
+                .unwrap_or(unit()),
             None => unit(),
         })
     }
@@ -75,14 +81,26 @@ pub mod text {
     pub fn regex_find_all(text: Dynamic, pattern: ImmutableString) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
         let r = compiled("regex_find_all", &pattern)?;
-        Ok(Dynamic::from_array(r.find_iter(&t).map(|m| Dynamic::from(m.as_str().to_string())).collect::<Array>()))
+        Ok(Dynamic::from_array(
+            r.find_iter(&t)
+                .map(|m| Dynamic::from(m.as_str().to_string()))
+                .collect::<Array>(),
+        ))
     }
 
     /// Alle Treffer ersetzen; im Ersatz sind $1, ${name} erlaubt.
     #[rhai_fn(return_raw)]
-    pub fn regex_replace(text: Dynamic, pattern: ImmutableString, replacement: ImmutableString) -> RResult<Dynamic> {
+    pub fn regex_replace(
+        text: Dynamic,
+        pattern: ImmutableString,
+        replacement: ImmutableString,
+    ) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
-        Ok(Dynamic::from(compiled("regex_replace", &pattern)?.replace_all(&t, replacement.as_str()).into_owned()))
+        Ok(Dynamic::from(
+            compiled("regex_replace", &pattern)?
+                .replace_all(&t, replacement.as_str())
+                .into_owned(),
+        ))
     }
 
     /// Text an Muster aufteilen.
@@ -90,17 +108,25 @@ pub mod text {
     pub fn regex_split(text: Dynamic, pattern: ImmutableString) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
         let r = compiled("regex_split", &pattern)?;
-        Ok(Dynamic::from_array(r.split(&t).map(|p| Dynamic::from(p.to_string())).collect::<Array>()))
+        Ok(Dynamic::from_array(
+            r.split(&t)
+                .map(|p| Dynamic::from(p.to_string()))
+                .collect::<Array>(),
+        ))
     }
 
     /// Levenshtein-Distanz (Anzahl Einfuegen/Loeschen/Ersetzen).
     pub fn levenshtein(a: Dynamic, b: Dynamic) -> Dynamic {
-        sim2(&a, &b, |x, y| Dynamic::from_int(strsim::levenshtein(x, y) as INT))
+        sim2(&a, &b, |x, y| {
+            Dynamic::from_int(strsim::levenshtein(x, y) as INT)
+        })
     }
 
     /// Damerau-Levenshtein (zusaetzlich Vertauschen benachbarter Zeichen).
     pub fn damerau_levenshtein(a: Dynamic, b: Dynamic) -> Dynamic {
-        sim2(&a, &b, |x, y| Dynamic::from_int(strsim::damerau_levenshtein(x, y) as INT))
+        sim2(&a, &b, |x, y| {
+            Dynamic::from_int(strsim::damerau_levenshtein(x, y) as INT)
+        })
     }
 
     /// Levenshtein-Aehnlichkeit normiert auf 0..1 (1 = gleich).
@@ -127,6 +153,12 @@ pub mod text {
         }
         let mut counts = std::collections::HashMap::<char, usize>::new();
         t.chars().for_each(|c| *counts.entry(c).or_default() += 1);
-        f(-counts.values().map(|c| { let p = *c as f64 / n as f64; p * p.log2() }).sum::<f64>())
+        f(-counts
+            .values()
+            .map(|c| {
+                let p = *c as f64 / n as f64;
+                p * p.log2()
+            })
+            .sum::<f64>())
     }
 }

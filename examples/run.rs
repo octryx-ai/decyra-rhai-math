@@ -2,7 +2,9 @@
 use rhai::packages::Package;
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "examples/analyse.rhai".into());
+    let path = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "examples/analyse.rhai".into());
     let mut engine = rhai::Engine::new();
     engine.register_global_module(rhai_sci::SciPackage::new().as_shared_module());
     decyra_rhai_math::register(&mut engine);

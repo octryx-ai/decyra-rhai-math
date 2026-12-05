@@ -28,12 +28,21 @@ pub mod ode {
         fn call(&self, t: f64, y: &DVector<f64>) -> Result<Vec<f64>, String> {
             let out: Dynamic = self
                 .f
-                .call_within_context(self.ctx, (f(t), Dynamic::from_array(from_vec(y.as_slice()))))
+                .call_within_context(
+                    self.ctx,
+                    (f(t), Dynamic::from_array(from_vec(y.as_slice()))),
+                )
                 .map_err(|e| format!("ode45: Fehler in f(t, y): {e}"))?;
-            let arr = out.into_array().map_err(|t| format!("ode45: f(t, y) muss ein Array liefern, erhalten {t}"))?;
+            let arr = out
+                .into_array()
+                .map_err(|t| format!("ode45: f(t, y) muss ein Array liefern, erhalten {t}"))?;
             let v = vec_strict("ode45", &arr).map_err(|e| e.to_string())?;
             if v.len() != y.len() {
-                return Err(format!("ode45: f(t, y) liefert {} Werte, erwartet {}", v.len(), y.len()));
+                return Err(format!(
+                    "ode45: f(t, y) liefert {} Werte, erwartet {}",
+                    v.len(),
+                    y.len()
+                ));
             }
             Ok(v)
         }
@@ -63,7 +72,13 @@ pub mod ode {
     /// opts (optional): #{rtol: 1e-6, atol: 1e-9, step: (t1-t0)/100} – step ist der Ausgabe-Abstand.
     /// Ergebnis: #{t: [...], y: [[y1, y2, ...], ...]} (eine Zeile je Zeitpunkt, wie MATLAB).
     #[rhai_fn(name = "ode45", return_raw)]
-    pub fn ode45_opts(ctx: NativeCallContext, func: FnPtr, tspan: Array, y0: Array, opts: Map) -> RResult<Map> {
+    pub fn ode45_opts(
+        ctx: NativeCallContext,
+        func: FnPtr,
+        tspan: Array,
+        y0: Array,
+        opts: Map,
+    ) -> RResult<Map> {
         let ts = vec_strict("ode45", &tspan)?;
         if ts.len() != 2 || ts[1] <= ts[0] {
             return err("ode45", "tspan muss [t0, t1] mit t1 > t0 sein");
@@ -79,7 +94,11 @@ pub mod ode {
             return err("ode45", "step muss > 0 sein");
         }
         let error = RefCell::new(None);
-        let sys = Sys { ctx: &ctx, f: &func, error: &error };
+        let sys = Sys {
+            ctx: &ctx,
+            f: &func,
+            error: &error,
+        };
         let mut solver = Dopri5::new(sys, ts[0], ts[1], step, DVector::from_vec(y0), rtol, atol);
         let res = solver.integrate();
         let (t_out, y_out) = (solver.x_out().clone(), solver.y_out().clone());
@@ -95,7 +114,12 @@ pub mod ode {
         out.insert("t".into(), Dynamic::from_array(from_vec(&t_out)));
         out.insert(
             "y".into(),
-            Dynamic::from_array(y_out.iter().map(|y| Dynamic::from_array(from_vec(y.as_slice()))).collect()),
+            Dynamic::from_array(
+                y_out
+                    .iter()
+                    .map(|y| Dynamic::from_array(from_vec(y.as_slice())))
+                    .collect(),
+            ),
         );
         Ok(out)
     }

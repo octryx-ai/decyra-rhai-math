@@ -7,19 +7,24 @@ thread_local! {
     static RNG: RefCell<rand::rngs::StdRng> = RefCell::new(<rand::rngs::StdRng as rand::SeedableRng>::from_os_rng());
 }
 
-fn sample<D: rand_distr::Distribution<f64>>(d: D, n: i64) -> Result<rhai::Array, Box<rhai::EvalAltResult>> {
+fn sample<D: rand_distr::Distribution<f64>>(
+    d: D,
+    n: i64,
+) -> Result<rhai::Array, Box<rhai::EvalAltResult>> {
     if n < 0 {
         return Err("Anzahl muss >= 0 sein".into());
     }
     Ok(RNG.with(|r| {
         let mut r = r.borrow_mut();
-        (0..n).map(|_| rhai::Dynamic::from_float(d.sample(&mut *r))).collect()
+        (0..n)
+            .map(|_| rhai::Dynamic::from_float(d.sample(&mut *r)))
+            .collect()
     }))
 }
 
-use rhai::{FLOAT, INT};
 use rand_distr::{Binomial, Distribution, Exp, Normal, Poisson, StandardNormal, Uniform};
 use rhai::Array;
+use rhai::{FLOAT, INT};
 
 fn bad(func: &str, e: impl std::fmt::Display) -> Box<EvalAltResult> {
     format!("{func}: ungueltige Parameter ({e})").into()
@@ -31,7 +36,9 @@ pub mod random {
 
     /// Zufallsgenerator fest initialisieren (reproduzierbare Ergebnisse).
     pub fn set_seed(seed: INT) {
-        RNG.with(|r| *r.borrow_mut() = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(seed as u64));
+        RNG.with(|r| {
+            *r.borrow_mut() = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(seed as u64)
+        });
     }
 
     /// n standardnormalverteilte Zahlen.
@@ -42,7 +49,10 @@ pub mod random {
 
     #[rhai_fn(return_raw)]
     pub fn random_normal(mu: FLOAT, sigma: FLOAT, n: INT) -> Result<Array, Box<EvalAltResult>> {
-        sample(Normal::new(mu, sigma).map_err(|e| bad("random_normal", e))?, n)
+        sample(
+            Normal::new(mu, sigma).map_err(|e| bad("random_normal", e))?,
+            n,
+        )
     }
 
     #[rhai_fn(return_raw)]
@@ -59,7 +69,10 @@ pub mod random {
     #[rhai_fn(return_raw)]
     pub fn random_poisson(lambda: FLOAT, n: INT) -> Result<Array, Box<EvalAltResult>> {
         let d = Poisson::new(lambda).map_err(|e| bad("random_poisson", e))?;
-        Ok(sample(d, n)?.into_iter().map(|v| Dynamic::from_int(v.as_float().unwrap_or(0.0) as INT)).collect())
+        Ok(sample(d, n)?
+            .into_iter()
+            .map(|v| Dynamic::from_int(v.as_float().unwrap_or(0.0) as INT))
+            .collect())
     }
 
     #[rhai_fn(return_raw)]
@@ -70,7 +83,9 @@ pub mod random {
         let d = Binomial::new(trials as u64, p).map_err(|e| bad("random_binomial", e))?;
         Ok(RNG.with(|r| {
             let mut r = r.borrow_mut();
-            (0..n).map(|_| Dynamic::from_int(d.sample(&mut *r) as INT)).collect()
+            (0..n)
+                .map(|_| Dynamic::from_int(d.sample(&mut *r) as INT))
+                .collect()
         }))
     }
 }
