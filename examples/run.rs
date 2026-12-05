@@ -1,4 +1,4 @@
-//! cargo run --example run [-- pfad/zum/skript.rhai]
+//! cargo run --example run [-- path/to/script.rhai]
 use rhai::packages::Package;
 
 fn main() {
@@ -9,7 +9,7 @@ fn main() {
     engine.register_global_module(rhai_sci::SciPackage::new().as_shared_module());
     decyra_rhai_math::register(&mut engine);
     if let Err(e) = engine.run_file(path.into()) {
-        eprintln!("Fehler: {e}");
+        eprintln!("Error: {e}");
         std::process::exit(1);
     }
 }

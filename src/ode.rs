@@ -1,4 +1,4 @@
-//! Gewoehnliche Differentialgleichungen (ode_solvers, Dormand-Prince 5(4) mit Schrittweitensteuerung).
+//! Ordinary differential equations (ode_solvers, Dormand-Prince 5(4) with adaptive step size control).
 
 use rhai::plugin::*;
 
@@ -32,14 +32,14 @@ pub mod ode {
                     self.ctx,
                     (f(t), Dynamic::from_array(from_vec(y.as_slice()))),
                 )
-                .map_err(|e| format!("ode45: Fehler in f(t, y): {e}"))?;
+                .map_err(|e| format!("ode45: error in f(t, y): {e}"))?;
             let arr = out
                 .into_array()
-                .map_err(|t| format!("ode45: f(t, y) muss ein Array liefern, erhalten {t}"))?;
+                .map_err(|t| format!("ode45: f(t, y) must return an array, got {t}"))?;
             let v = vec_strict("ode45", &arr).map_err(|e| e.to_string())?;
             if v.len() != y.len() {
                 return Err(format!(
-                    "ode45: f(t, y) liefert {} Werte, erwartet {}",
+                    "ode45: f(t, y) returns {} values, expected {}",
                     v.len(),
                     y.len()
                 ));
@@ -68,9 +68,9 @@ pub mod ode {
         }
     }
 
-    /// Loest y' = f(t, y) von tspan[0] bis tspan[1] ab y0.
-    /// opts (optional): #{rtol: 1e-6, atol: 1e-9, step: (t1-t0)/100} – step ist der Ausgabe-Abstand.
-    /// Ergebnis: #{t: [...], y: [[y1, y2, ...], ...]} (eine Zeile je Zeitpunkt, wie MATLAB).
+    /// Solves y' = f(t, y) from tspan[0] to tspan[1], starting at y0.
+    /// opts (optional): #{rtol: 1e-6, atol: 1e-9, step: (t1-t0)/100} – step is the output interval.
+    /// Result: #{t: [...], y: [[y1, y2, ...], ...]} (one row per time point, like MATLAB).
     #[rhai_fn(name = "ode45", return_raw)]
     pub fn ode45_opts(
         ctx: NativeCallContext,
@@ -81,17 +81,17 @@ pub mod ode {
     ) -> RResult<Map> {
         let ts = vec_strict("ode45", &tspan)?;
         if ts.len() != 2 || ts[1] <= ts[0] {
-            return err("ode45", "tspan muss [t0, t1] mit t1 > t0 sein");
+            return err("ode45", "tspan must be [t0, t1] with t1 > t0");
         }
         let y0 = vec_strict("ode45", &y0)?;
         if y0.is_empty() {
-            return err("ode45", "y0 ist leer");
+            return err("ode45", "y0 is empty");
         }
         let rtol = opt(&opts, "rtol", 1e-6)?;
         let atol = opt(&opts, "atol", 1e-9)?;
         let step = opt(&opts, "step", (ts[1] - ts[0]) / 100.0)?;
         if step <= 0.0 {
-            return err("ode45", "step muss > 0 sein");
+            return err("ode45", "step must be > 0");
         }
         let error = RefCell::new(None);
         let sys = Sys {
@@ -103,12 +103,12 @@ pub mod ode {
         let res = solver.integrate();
         let (t_out, y_out) = (solver.x_out().clone(), solver.y_out().clone());
         drop(solver);
-        // Fehler aus der Rhai-Funktion haben Vorrang
+        // Errors from the Rhai function take precedence
         if let Some(e) = error.into_inner() {
             return Err(e.into());
         }
         if let Err(e) = res {
-            return err("ode45", format!("Integration abgebrochen: {e:?}"));
+            return err("ode45", format!("integration aborted: {e:?}"));
         }
         let mut out = Map::new();
         out.insert("t".into(), Dynamic::from_array(from_vec(&t_out)));

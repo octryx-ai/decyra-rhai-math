@@ -1,5 +1,5 @@
-//! Was Rhai bei Text nicht selbst kann: regulaere Ausdruecke (regex) und Textaehnlichkeit (strsim).
-//! Kompilierte Muster werden je Thread zwischengespeichert (max. 256).
+//! What Rhai cannot do with text on its own: regular expressions (regex) and text similarity (strsim).
+//! Compiled patterns are cached per thread (max. 256).
 
 use rhai::plugin::*;
 use std::cell::RefCell;
@@ -14,17 +14,17 @@ const MAX_CACHE: usize = 256;
 
 fn compiled(func: &str, pat: &str) -> Result<regex::Regex, Box<EvalAltResult>> {
     if pat.len() > MAX_PATTERN {
-        return Err(format!("{func}: Muster laenger als {MAX_PATTERN} Zeichen").into());
+        return Err(format!("{func}: pattern longer than {MAX_PATTERN} characters").into());
     }
     CACHE.with(|c| {
         if let Some(r) = c.borrow().get(pat) {
             return Ok(r.clone());
         }
-        // Groessenlimit gegen uebergrosse Automaten (regex ist ohnehin linear, kein Backtracking)
+        // size limit against oversized automata (regex is linear anyway, no backtracking)
         let r = regex::RegexBuilder::new(pat)
             .size_limit(1 << 20)
             .build()
-            .map_err(|e| format!("{func}: ungueltiges Muster ({e})"))?;
+            .map_err(|e| format!("{func}: invalid pattern ({e})"))?;
         let mut c = c.borrow_mut();
         if c.len() >= MAX_CACHE {
             c.clear();
@@ -52,7 +52,7 @@ fn sim2(a: &Dynamic, b: &Dynamic, g: impl Fn(&str, &str) -> Dynamic) -> Dynamic 
 pub mod text {
     use super::*;
 
-    /// true, wenn das Muster irgendwo im Text vorkommt.
+    /// true if the pattern occurs anywhere in the text.
     #[rhai_fn(return_raw)]
     pub fn regex_match(text: Dynamic, pattern: ImmutableString) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
@@ -61,7 +61,7 @@ pub mod text {
         ))
     }
 
-    /// Erste Fundstelle: erste Gruppe, falls vorhanden, sonst der ganze Treffer; kein Treffer -> ().
+    /// First occurrence: the first group if present, otherwise the whole match; no match -> ().
     #[rhai_fn(return_raw)]
     pub fn regex_extract(text: Dynamic, pattern: ImmutableString) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
@@ -76,7 +76,7 @@ pub mod text {
         })
     }
 
-    /// Alle Treffer (ganze Treffer) als Array.
+    /// All matches (whole matches) as an array.
     #[rhai_fn(return_raw)]
     pub fn regex_find_all(text: Dynamic, pattern: ImmutableString) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
@@ -88,7 +88,7 @@ pub mod text {
         ))
     }
 
-    /// Alle Treffer ersetzen; im Ersatz sind $1, ${name} erlaubt.
+    /// Replaces all matches; $1 and ${name} are allowed in the replacement.
     #[rhai_fn(return_raw)]
     pub fn regex_replace(
         text: Dynamic,
@@ -103,7 +103,7 @@ pub mod text {
         ))
     }
 
-    /// Text an Muster aufteilen.
+    /// Splits the text at the pattern.
     #[rhai_fn(return_raw)]
     pub fn regex_split(text: Dynamic, pattern: ImmutableString) -> RResult<Dynamic> {
         let Some(t) = s(&text) else { return Ok(unit()) };
@@ -115,36 +115,36 @@ pub mod text {
         ))
     }
 
-    /// Levenshtein-Distanz (Anzahl Einfuegen/Loeschen/Ersetzen).
+    /// Levenshtein distance (number of insertions/deletions/substitutions).
     pub fn levenshtein(a: Dynamic, b: Dynamic) -> Dynamic {
         sim2(&a, &b, |x, y| {
             Dynamic::from_int(strsim::levenshtein(x, y) as INT)
         })
     }
 
-    /// Damerau-Levenshtein (zusaetzlich Vertauschen benachbarter Zeichen).
+    /// Damerau-Levenshtein (additionally counts transpositions of adjacent characters).
     pub fn damerau_levenshtein(a: Dynamic, b: Dynamic) -> Dynamic {
         sim2(&a, &b, |x, y| {
             Dynamic::from_int(strsim::damerau_levenshtein(x, y) as INT)
         })
     }
 
-    /// Levenshtein-Aehnlichkeit normiert auf 0..1 (1 = gleich).
+    /// Levenshtein similarity normalized to 0..1 (1 = identical).
     pub fn levenshtein_similarity(a: Dynamic, b: Dynamic) -> Dynamic {
         sim2(&a, &b, |x, y| f(strsim::normalized_levenshtein(x, y)))
     }
 
-    /// Jaro-Winkler-Aehnlichkeit 0..1 (gut fuer Namen).
+    /// Jaro-Winkler similarity 0..1 (good for names).
     pub fn jaro_winkler(a: Dynamic, b: Dynamic) -> Dynamic {
         sim2(&a, &b, |x, y| f(strsim::jaro_winkler(x, y)))
     }
 
-    /// Soerensen-Dice auf Bigrammen 0..1.
+    /// Sorensen-Dice on bigrams 0..1.
     pub fn dice_similarity(a: Dynamic, b: Dynamic) -> Dynamic {
         sim2(&a, &b, |x, y| f(strsim::sorensen_dice(x, y)))
     }
 
-    /// Shannon-Entropie der Zeichen in Bit pro Zeichen (Zufallsstrings haben hohe Werte).
+    /// Shannon entropy of the characters in bits per character (random strings have high values).
     pub fn string_entropy(text: Dynamic) -> Dynamic {
         let Some(t) = s(&text) else { return unit() };
         let n = t.chars().count();

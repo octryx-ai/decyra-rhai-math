@@ -1,7 +1,7 @@
-//! Datum und Zeit (jiff). Zeitpunkte sind Epoch-Millisekunden (INT), damit Skripte
-//! einfach rechnen koennen (`now - t.ts <= duration_ms("5m")`).
-//! Zeitzone als IANA-Name (z. B. "Europe/Zurich"), Standard "UTC".
-//! Dauer-Format: Zahl + Einheit, kombinierbar: "500ms", "30s", "5m", "1h30m", "2d", "1w".
+//! Date and time (jiff). Timestamps are epoch milliseconds (INT), so that scripts
+//! can do simple arithmetic (`now - t.ts <= duration_ms("5m")`).
+//! Time zone as an IANA name (e.g. "Europe/Zurich"), default "UTC".
+//! Duration format: number + unit, combinable: "500ms", "30s", "5m", "1h30m", "2d", "1w".
 
 use rhai::plugin::*;
 
@@ -13,9 +13,9 @@ const UTC: &str = "UTC";
 
 fn zoned(func: &str, ms: INT, tz: &str) -> RResult<Zoned> {
     let ts = Timestamp::from_millisecond(ms)
-        .map_err(|e| format!("{func}: ungueltiger Zeitpunkt {ms} ({e})"))?;
+        .map_err(|e| format!("{func}: invalid timestamp {ms} ({e})"))?;
     ts.in_tz(tz)
-        .map_err(|e| format!("{func}: unbekannte Zeitzone '{tz}' ({e})").into())
+        .map_err(|e| format!("{func}: unknown time zone '{tz}' ({e})").into())
 }
 
 fn ms_of(func: &str, v: &Dynamic) -> RResult<Option<INT>> {
@@ -31,7 +31,7 @@ fn ms_of(func: &str, v: &Dynamic) -> RResult<Option<INT>> {
     err(
         func,
         format!(
-            "Zeitpunkt als Epoch-Millisekunden erwartet, erhalten {}",
+            "expected a timestamp in epoch milliseconds, got {}",
             v.type_name()
         ),
     )
@@ -43,7 +43,7 @@ fn dur(func: &str, d: &Dynamic) -> RResult<INT> {
     }
     match ms_of(func, d)? {
         Some(v) => Ok(v),
-        None => err(func, "Dauer darf nicht () sein"),
+        None => err(func, "duration must not be ()"),
     }
 }
 
@@ -54,11 +54,11 @@ fn diff(func: &str, a: &Dynamic, b: &Dynamic, unit_ms: f64) -> RResult<Dynamic> 
     }
 }
 
-/// Dauer-Text -> Millisekunden.
+/// Duration text -> milliseconds.
 pub(crate) fn parse_duration(func: &str, s: &str) -> RResult<INT> {
     let s = s.trim();
     if s.is_empty() {
-        return err(func, "leere Dauer");
+        return err(func, "empty duration");
     }
     let (mut total, mut i) = (0i64, 0usize);
     let b = s.as_bytes();
@@ -75,7 +75,7 @@ pub(crate) fn parse_duration(func: &str, s: &str) -> RResult<INT> {
         }
         let n: f64 = s[start..i]
             .parse()
-            .map_err(|_| format!("{func}: ungueltige Dauer '{s}'"))?;
+            .map_err(|_| format!("{func}: invalid duration '{s}'"))?;
         let ustart = i;
         while i < b.len() && b[i].is_ascii_alphabetic() {
             i += 1;
@@ -90,7 +90,7 @@ pub(crate) fn parse_duration(func: &str, s: &str) -> RResult<INT> {
             u => {
                 return err(
                     func,
-                    format!("unbekannte Einheit '{u}' in '{s}' (ms, s, m, h, d, w)"),
+                    format!("unknown unit '{u}' in '{s}' (ms, s, m, h, d, w)"),
                 )
             }
         };
@@ -99,7 +99,7 @@ pub(crate) fn parse_duration(func: &str, s: &str) -> RResult<INT> {
     Ok(sign * total)
 }
 
-/// Kalenderteile eines Zeitpunkts, jeweils mit und ohne Zeitzone.
+/// Calendar parts of a timestamp, each with and without a time zone.
 pub fn parts_module() -> rhai::Module {
     let mut m = rhai::Module::new();
     type Part = (&'static str, fn(&Zoned) -> Dynamic);
@@ -140,20 +140,20 @@ pub fn parts_module() -> rhai::Module {
 pub mod time {
     use super::*;
 
-    /// Aktuelle Zeit in Epoch-Millisekunden.
+    /// Current time in epoch milliseconds.
     pub fn now_ms() -> INT {
         Timestamp::now().as_millisecond()
     }
 
-    /// Text -> Epoch-ms. RFC 3339 mit Offset ("2026-03-01T10:00:00+01:00", "...Z") oder
-    /// lokale Angabe ("2026-03-01 10:00:00", "2026-03-01T10:00", "2026-03-01") in der Zeitzone tz.
+    /// Text -> epoch ms. RFC 3339 with offset ("2026-03-01T10:00:00+01:00", "...Z") or
+    /// local date/time ("2026-03-01 10:00:00", "2026-03-01T10:00", "2026-03-01") in the time zone tz.
     #[rhai_fn(name = "parse_datetime", return_raw)]
     pub fn parse_datetime_tz(s: Dynamic, tz: ImmutableString) -> RResult<Dynamic> {
         if s.is_unit() {
             return Ok(unit());
         }
         let Some(s) = s.read_lock::<ImmutableString>().map(|x| x.to_string()) else {
-            return err("parse_datetime", "Text erwartet");
+            return err("parse_datetime", "expected a string");
         };
         if let Ok(ts) = s.parse::<Timestamp>() {
             return Ok(Dynamic::from_int(ts.as_millisecond()));
@@ -164,7 +164,7 @@ pub mod time {
                 s.parse::<Date>()
                     .map(|d| d.to_datetime(jiff::civil::Time::midnight()))
             })
-            .map_err(|e| format!("parse_datetime: '{s}' nicht lesbar ({e})"))?;
+            .map_err(|e| format!("parse_datetime: cannot parse '{s}' ({e})"))?;
         let z = civil
             .in_tz(&tz)
             .map_err(|e| format!("parse_datetime: {e}"))?;
@@ -176,7 +176,7 @@ pub mod time {
         parse_datetime_tz(s, UTC.into())
     }
 
-    /// Epoch-ms -> Text (strftime-Format, z. B. "%Y-%m-%d %H:%M:%S").
+    /// Epoch ms -> text (strftime format, e.g. "%Y-%m-%d %H:%M:%S").
     #[rhai_fn(name = "format_datetime", return_raw)]
     pub fn format_datetime_tz(
         ts: Dynamic,
@@ -190,7 +190,7 @@ pub mod time {
                 let mut out = String::new();
                 use std::fmt::Write;
                 write!(out, "{}", z.strftime(fmt.as_str()))
-                    .map_err(|_| format!("format_datetime: ungueltiges Format '{fmt}'"))?;
+                    .map_err(|_| format!("format_datetime: invalid format '{fmt}'"))?;
                 Ok(out.into())
             }
         }
@@ -201,13 +201,13 @@ pub mod time {
         format_datetime_tz(ts, fmt, UTC.into())
     }
 
-    /// Dauer-Text -> Millisekunden ("1h30m" -> 5400000).
+    /// Duration text -> milliseconds ("1h30m" -> 5400000).
     #[rhai_fn(return_raw)]
     pub fn duration_ms(d: ImmutableString) -> RResult<INT> {
         parse_duration("duration_ms", &d)
     }
 
-    /// Zeitpunkt + Dauer ("5m" oder ms als Zahl).
+    /// Timestamp + duration ("5m" or ms as a number).
     #[rhai_fn(return_raw)]
     pub fn add_duration(ts: Dynamic, d: Dynamic) -> RResult<Dynamic> {
         let Some(ms) = ms_of("add_duration", &ts)? else {
@@ -224,7 +224,7 @@ pub mod time {
         Ok(Dynamic::from_int(ms - dur("sub_duration", &d)?))
     }
 
-    /// true, wenn ts hoechstens die Dauer d vor now liegt (0 <= now - ts <= d).
+    /// true if ts lies at most the duration d before now (0 <= now - ts <= d).
     #[rhai_fn(return_raw)]
     pub fn within(ts: Dynamic, now: Dynamic, d: Dynamic) -> RResult<Dynamic> {
         match (ms_of("within", &ts)?, ms_of("within", &now)?) {
@@ -238,7 +238,7 @@ pub mod time {
         }
     }
 
-    /// (b - a) in Tagen (Kommazahl).
+    /// (b - a) in days (fractional).
     #[rhai_fn(return_raw)]
     pub fn diff_days(a: Dynamic, b: Dynamic) -> RResult<Dynamic> {
         diff("diff_days", &a, &b, 86_400_000.0)
@@ -252,7 +252,7 @@ pub mod time {
         diff("diff_minutes", &a, &b, 60_000.0)
     }
 
-    /// Mitternacht des Tages von ts in der Zeitzone tz, als Epoch-ms.
+    /// Midnight of the day of ts in the time zone tz, as epoch ms.
     #[rhai_fn(name = "start_of_day", return_raw)]
     pub fn start_of_day_tz(ts: Dynamic, tz: ImmutableString) -> RResult<Dynamic> {
         let Some(ms) = ms_of("start_of_day", &ts)? else {
@@ -269,7 +269,7 @@ pub mod time {
         start_of_day_tz(ts, UTC.into())
     }
 
-    /// Montag bis Freitag und start_hour <= Stunde < end_hour in der Zeitzone tz.
+    /// Monday to Friday and start_hour <= hour < end_hour in the time zone tz.
     #[rhai_fn(return_raw)]
     pub fn is_business_hours(
         ts: Dynamic,
@@ -287,7 +287,7 @@ pub mod time {
         ))
     }
 
-    /// Zeitpunkt auf den Beginn seines Intervalls abrunden (UTC-Raster), z. B. "15m".
+    /// Rounds a timestamp down to the start of its interval (UTC grid), e.g. "15m".
     #[rhai_fn(return_raw)]
     pub fn time_bucket(ts: Dynamic, size: Dynamic) -> RResult<Dynamic> {
         let Some(ms) = ms_of("time_bucket", &ts)? else {
@@ -295,7 +295,7 @@ pub mod time {
         };
         let s = dur("time_bucket", &size)?;
         if s <= 0 {
-            return err("time_bucket", "Intervall muss > 0 sein");
+            return err("time_bucket", "interval must be > 0");
         }
         Ok(Dynamic::from_int(ms.div_euclid(s) * s))
     }

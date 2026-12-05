@@ -1,6 +1,6 @@
-//! Geo-Distanzen auf der Kugel (Haversine, mittlerer Erdradius 6371.0088 km, IUGG).
-//! Fuer Vermessungsgenauigkeit (Ellipsoid) waere Vincenty/Karney noetig – fuer Risiko- und
-//! Analysezwecke reicht die Kugel (Fehler < 0.5 %).
+//! Geo distances on a sphere (haversine, mean Earth radius 6371.0088 km, IUGG).
+//! Survey-grade accuracy (ellipsoid) would require Vincenty/Karney – for risk and
+//! analytics purposes the sphere is sufficient (error < 0.5 %).
 
 use rhai::plugin::*;
 
@@ -27,7 +27,7 @@ fn coords(func: &str, v: [&Dynamic; 4]) -> RResult<Option<[f64; 4]>> {
     }
     for lat in [out[0], out[2]] {
         if !(-90.0..=90.0).contains(&lat) {
-            return err(func, format!("Breite {lat} ausserhalb [-90, 90]"));
+            return err(func, format!("latitude {lat} outside [-90, 90]"));
         }
     }
     Ok(Some(out))
@@ -37,7 +37,7 @@ fn coords(func: &str, v: [&Dynamic; 4]) -> RResult<Option<[f64; 4]>> {
 pub mod geo {
     use super::*;
 
-    /// Distanz in km zwischen (lat1, lon1) und (lat2, lon2) in Grad.
+    /// Distance in km between (lat1, lon1) and (lat2, lon2), given in degrees.
     #[rhai_fn(return_raw)]
     pub fn geo_distance_km(
         lat1: Dynamic,
@@ -68,7 +68,7 @@ pub mod geo {
         )
     }
 
-    /// true, wenn der Punkt hoechstens radius_km vom Zentrum entfernt ist.
+    /// true if the point is at most radius_km away from the center.
     #[rhai_fn(return_raw)]
     pub fn geo_in_radius(
         lat: Dynamic,
@@ -84,8 +84,8 @@ pub mod geo {
         Ok(Dynamic::from_bool(haversine(a, b, c, d) <= r))
     }
 
-    /// true, wenn der Punkt im Rechteck [min_lat, max_lat] x [min_lon, max_lon] liegt.
-    /// min_lon > max_lon bedeutet: Rechteck ueberquert die Datumsgrenze.
+    /// true if the point lies within the rectangle [min_lat, max_lat] x [min_lon, max_lon].
+    /// min_lon > max_lon means the rectangle crosses the antimeridian.
     #[rhai_fn(return_raw)]
     pub fn geo_bbox_contains(
         lat: Dynamic,
