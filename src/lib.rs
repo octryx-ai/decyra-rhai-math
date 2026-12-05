@@ -1,7 +1,7 @@
-//! decyra-rhai-math – Mathematik, Statistik und Hilfsfunktionen fuer Rhai.
+//! decyra-rhai-math – mathematics, statistics and utility functions for Rhai.
 //!
-//! Ergaenzt rhai-sci (Matrizen, Integration, Regression), ohne dessen Funktionsnamen zu
-//! ueberschreiben. Einbindung:
+//! Complements rhai-sci (matrices, integration, regression) without overriding any of its
+//! function names. Integration:
 //!
 //! ```
 //! let mut engine = rhai::Engine::new();
@@ -10,7 +10,7 @@
 //! assert!((p - 0.9750021048517795).abs() < 1e-9);
 //! ```
 //!
-//! Die Null-Regel steht in [`util`].
+//! The null rule is documented in [`util`].
 
 use rhai::{exported_module, Engine, Module, Shared};
 
@@ -25,7 +25,7 @@ mod text;
 mod time;
 pub mod util;
 
-/// Alle Funktionen als ein Modul (fuer `engine.register_global_module`).
+/// All functions as a single module (for `engine.register_global_module`).
 pub fn module() -> Shared<Module> {
     let mut m = stats::scalar_module();
     m.combine_flatten(exported_module!(stats::stats));
@@ -42,7 +42,7 @@ pub fn module() -> Shared<Module> {
     m.into()
 }
 
-/// Registriert alle Funktionen global in der Engine.
+/// Registers all functions globally in the engine.
 pub fn register(engine: &mut Engine) {
     engine.register_global_module(module());
 }

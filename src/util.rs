@@ -1,13 +1,13 @@
-//! Gemeinsame Umwandlungen zwischen Rhai-Werten und Rust-Zahlen.
+//! Shared conversions between Rhai values and Rust numbers.
 //!
-//! Null-Regel (gilt fuer die ganze Bibliothek):
-//! - Skalare Funktionen: `()` als Argument -> Ergebnis `()`.
-//! - Aggregate ueber Arrays: `()`-Elemente werden uebersprungen; bleibt nichts
-//!   uebrig, ist das Ergebnis `()`.
-//! - Paarweise Funktionen (Korrelation, gepaarte Tests): Paare, in denen eine
-//!   Seite `()` ist, fallen weg.
-//! - Matrizen: `()` in einer Matrix ist ein Fehler (kein stilles NaN).
-//! - Ungueltige Parameter (z. B. sigma <= 0) sind ein Fehler.
+//! Null rule (applies to the whole library):
+//! - Scalar functions: `()` as an argument -> result `()`.
+//! - Aggregates over arrays: `()` elements are skipped; if nothing remains,
+//!   the result is `()`.
+//! - Pairwise functions (correlation, paired tests): pairs in which either
+//!   side is `()` are dropped.
+//! - Matrices: `()` in a matrix is an error (no silent NaN).
+//! - Invalid parameters (e.g. sigma <= 0) are an error.
 
 use nalgebra::DMatrix;
 use rhai::{Array, Dynamic, EvalAltResult};
@@ -15,12 +15,12 @@ pub use rhai::{FLOAT, INT};
 
 pub type RResult<T> = Result<T, Box<EvalAltResult>>;
 
-/// Fehler mit Funktionsnamen als Praefix.
+/// Error prefixed with the function name.
 pub fn err<T>(func: &str, msg: impl std::fmt::Display) -> RResult<T> {
     Err(format!("{func}: {msg}").into())
 }
 
-/// Zahl aus Dynamic lesen. `()` -> `None`, int/float -> `Some`, sonst Fehler.
+/// Reads a number from a Dynamic. `()` -> `None`, int/float -> `Some`, otherwise an error.
 pub fn num(func: &str, v: &Dynamic) -> RResult<Option<f64>> {
     if v.is_unit() {
         return Ok(None);
@@ -31,18 +31,18 @@ pub fn num(func: &str, v: &Dynamic) -> RResult<Option<f64>> {
     if let Some(i) = v.clone().try_cast::<INT>() {
         return Ok(Some(i as f64));
     }
-    err(func, format!("Zahl erwartet, erhalten: {}", v.type_name()))
+    err(func, format!("expected a number, got: {}", v.type_name()))
 }
 
-/// Zahl, die nicht `()` sein darf (Parameter).
+/// A number that must not be `()` (a parameter).
 pub fn req(func: &str, name: &str, v: &Dynamic) -> RResult<f64> {
     match num(func, v)? {
         Some(x) => Ok(x),
-        None => err(func, format!("Parameter '{name}' darf nicht () sein")),
+        None => err(func, format!("parameter '{name}' must not be ()")),
     }
 }
 
-/// Array -> Zahlen, `()`-Elemente werden uebersprungen.
+/// Array -> numbers; `()` elements are skipped.
 pub fn vec_skip(func: &str, a: &Array) -> RResult<Vec<f64>> {
     let mut out = Vec::with_capacity(a.len());
     for v in a {
@@ -53,24 +53,21 @@ pub fn vec_skip(func: &str, a: &Array) -> RResult<Vec<f64>> {
     Ok(out)
 }
 
-/// Array -> Zahlen, `()` ist ein Fehler (Vektoren fuer Algorithmen).
+/// Array -> numbers; `()` is an error (vectors for algorithms).
 pub fn vec_strict(func: &str, a: &Array) -> RResult<Vec<f64>> {
     a.iter()
         .enumerate()
         .map(|(i, v)| match num(func, v)? {
             Some(x) => Ok(x),
-            None => err(func, format!("Element {i} ist ()")),
+            None => err(func, format!("element {i} is ()")),
         })
         .collect()
 }
 
-/// Zwei Arrays paarweise; Paare mit `()` fallen weg.
+/// Two arrays pairwise; pairs containing `()` are dropped.
 pub fn pairs(func: &str, a: &Array, b: &Array) -> RResult<(Vec<f64>, Vec<f64>)> {
     if a.len() != b.len() {
-        return err(
-            func,
-            format!("ungleiche Laengen {} und {}", a.len(), b.len()),
-        );
+        return err(func, format!("unequal lengths {} and {}", a.len(), b.len()));
     }
     let mut x = Vec::with_capacity(a.len());
     let mut y = Vec::with_capacity(a.len());
@@ -83,11 +80,11 @@ pub fn pairs(func: &str, a: &Array, b: &Array) -> RResult<(Vec<f64>, Vec<f64>)> 
     Ok((x, y))
 }
 
-/// Matrix im rhai-sci-Format (Array aus Zeilen-Arrays) -> DMatrix.
-/// Ein flaches Zahlen-Array wird als Spaltenvektor gelesen.
+/// Matrix in rhai-sci format (array of row arrays) -> DMatrix.
+/// A flat array of numbers is read as a column vector.
 pub fn to_dmatrix(func: &str, m: &Array) -> RResult<DMatrix<f64>> {
     if m.is_empty() {
-        return err(func, "leere Matrix");
+        return err(func, "empty matrix");
     }
     if !m[0].is_array() {
         let v = vec_strict(func, m)?;
@@ -98,7 +95,7 @@ pub fn to_dmatrix(func: &str, m: &Array) -> RResult<DMatrix<f64>> {
     let mut cols = None;
     for (i, row) in m.iter().enumerate() {
         let Some(r) = row.read_lock::<Array>() else {
-            return err(func, format!("Zeile {i} ist kein Array"));
+            return err(func, format!("row {i} is not an array"));
         };
         let vals = vec_strict(func, &r)?;
         match cols {
@@ -106,7 +103,7 @@ pub fn to_dmatrix(func: &str, m: &Array) -> RResult<DMatrix<f64>> {
             Some(c) if c != vals.len() => {
                 return err(
                     func,
-                    format!("Zeile {i} hat {} statt {c} Spalten", vals.len()),
+                    format!("row {i} has {} columns instead of {c}", vals.len()),
                 );
             }
             _ => {}

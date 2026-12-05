@@ -1,15 +1,15 @@
 # decyra-rhai-math
 
-Mathematik, Statistik, Optimierung, FFT, Differentialgleichungen, Zeit, Geo und Text für
-[Rhai](https://rhai.rs). Die Bibliothek **ergänzt [rhai-sci](https://github.com/rhaiscript/rhai-sci)**
-und überschreibt keinen ihrer Funktionsnamen. Zusammen decken beide den Grundumfang von MATLAB ab,
-dazu Teile der Statistics, Optimization und Signal Processing Toolbox.
+Mathematics, statistics, optimization, FFT, differential equations, time, geo and text for
+[Rhai](https://rhai.rs). The library **complements [rhai-sci](https://github.com/rhaiscript/rhai-sci)**
+and does not override any of its function names. Together, the two cover the core of MATLAB,
+plus parts of the Statistics, Optimization and Signal Processing Toolboxes.
 
-Gerechnet wird mit etablierten Rust-Crates, nicht mit selbst geschriebener Numerik:
+The computations use established Rust crates, not hand-written numerics:
 nalgebra, statrs, argmin, rustfft, ode_solvers, rand/rand_distr, jiff, regex, strsim.
-Jeder Zahlenwert ist gegen SciPy/NumPy geprüft (`tests/reference.json`, 109 Fälle).
+Every numeric value is checked against SciPy/NumPy (`tests/reference.json`, 109 cases).
 
-## Einbinden
+## Integration
 
 ```toml
 [dependencies]
@@ -26,112 +26,112 @@ engine.register_global_module(rhai_sci::SciPackage::new().as_shared_module()); /
 decyra_rhai_math::register(&mut engine);
 ```
 
-Beispiel: `cargo run --example run` führt `examples/analyse.rhai` aus.
+Example: `cargo run --example run` runs `examples/analyse.rhai`.
 
-## Null-Regel
+## Null rule
 
-| Fall | Verhalten |
+| Case | Behavior |
 |---|---|
-| Skalare Funktion mit `()` als Argument | Ergebnis `()` (`normcdf(())` → `()`) |
-| Aggregat über ein Array | `()`-Elemente werden übersprungen; bleibt nichts übrig → `()` |
-| `zscore` | `()` bleibt an seiner Stelle `()` |
-| Paarweise (`corr`, `spearman`, `cov`, `ttest_paired`) | Paare mit `()` fallen weg |
-| `()` in Matrix, Signal (FFT), Startwert oder ODE-Zustand | Fehler, damit kein stilles NaN entsteht |
-| Ungültige Parameter (σ ≤ 0, p ∉ [0, 1], unbekannte Zeitzone …) | Fehler mit Funktionsname und Grund |
-| Fehler in einer übergebenen Rhai-Funktion (Optimierung, ODE) | Wird als Rhai-Fehler gemeldet, nie als Panic |
+| Scalar function with `()` as argument | Result `()` (`normcdf(())` → `()`) |
+| Aggregate over an array | `()` elements are skipped; if nothing remains → `()` |
+| `zscore` | `()` stays `()` in its position |
+| Pairwise (`corr`, `spearman`, `cov`, `ttest_paired`) | Pairs containing `()` are dropped |
+| `()` in a matrix, signal (FFT), start value or ODE state | Error, so that no silent NaN arises |
+| Invalid parameters (σ ≤ 0, p ∉ [0, 1], unknown time zone …) | Error with function name and reason |
+| Error in a passed-in Rhai function (optimization, ODE) | Reported as a Rhai error, never as a panic |
 
-## Funktionen
+## Functions
 
-Matrizen haben das rhai-sci-Format: ein Array aus Zeilen-Arrays. Komplexe Ergebnisse kommen als
-`#{re: [...], im: [...]}`. Die Parametrisierung folgt MATLAB.
+Matrices use the rhai-sci format: an array of row arrays. Complex results are returned as
+`#{re: [...], im: [...]}`. The parameterization follows MATLAB.
 
-### Verteilungen und Spezialfunktionen
-| Verteilung | pdf / pmf | cdf | inv (Quantil) |
+### Distributions and special functions
+| Distribution | pdf / pmf | cdf | inv (quantile) |
 |---|---|---|---|
 | Normal | `normpdf(x[, mu, sigma])` | `normcdf` | `norminv(p[, mu, sigma])` |
-| Student-t | `tpdf(x, nu)` | `tcdf` | `tinv` |
+| Student's t | `tpdf(x, nu)` | `tcdf` | `tinv` |
 | Chi² | `chi2pdf(x, k)` | `chi2cdf` | `chi2inv` |
 | F | `fpdf(x, d1, d2)` | `fcdf` | `finv` |
-| Exponential (mu = Mittelwert) | `exppdf(x, mu)` | `expcdf` | `expinv` |
-| Gleichverteilung | `unifpdf(x, a, b)` | `unifcdf` | – |
-| Gamma (a = Form, b = Skala) | `gampdf(x, a, b)` | `gamcdf` | `gaminv` |
+| Exponential (mu = mean) | `exppdf(x, mu)` | `expcdf` | `expinv` |
+| Uniform | `unifpdf(x, a, b)` | `unifcdf` | – |
+| Gamma (a = shape, b = scale) | `gampdf(x, a, b)` | `gamcdf` | `gaminv` |
 | Beta | `betapdf(x, a, b)` | `betacdf` | `betainv` |
 | Lognormal | `lognpdf(x, mu, sigma)` | `logncdf` | `logninv` |
 | Poisson | `poisspdf(k, lambda)` | `poisscdf` | – |
 | Binomial | `binopdf(k, n, p)` | `binocdf` | – |
 
-Spezialfunktionen: `gamma`, `gammaln`, `beta(a, b)`, `erf`, `erfc`, `erfinv`.
+Special functions: `gamma`, `gammaln`, `beta(a, b)`, `erf`, `erfc`, `erfinv`.
 
-### Beschreibende Statistik
-`skewness(x)` (Population, wie MATLAB und SciPy), `kurtosis(x)` (nicht-Exzess, Normal = 3, wie MATLAB),
-`corr(x, y)` (Pearson), `spearman(x, y)`, `cov(x, y)` (n-1), `covmat(M)`, `corrcoef(M)` (Spalten = Variablen),
-`zscore(x)` (n-1), `quantile(x, p | [p...])` (linear wie NumPy), `entropy(values)` (Bit),
+### Descriptive statistics
+`skewness(x)` (population, like MATLAB and SciPy), `kurtosis(x)` (non-excess, normal = 3, like MATLAB),
+`corr(x, y)` (Pearson), `spearman(x, y)`, `cov(x, y)` (n-1), `covmat(M)`, `corrcoef(M)` (columns = variables),
+`zscore(x)` (n-1), `quantile(x, p | [p...])` (linear, like NumPy), `entropy(values)` (bits),
 `gini(x)`, `autocorr(x, lag)`.
-Mittelwert, Median, Standardabweichung, Varianz, `prctile`, `iqr`, `mad` und `regress` liefert rhai-sci.
+Mean, median, standard deviation, variance, `prctile`, `iqr`, `mad` and `regress` are provided by rhai-sci.
 
 ### Tests
-| Funktion | Ergebnis |
+| Function | Result |
 |---|---|
-| `ttest(x, mu)` | `#{t, df, p}` (Einstichprobe, zweiseitig) |
+| `ttest(x, mu)` | `#{t, df, p}` (one-sample, two-sided) |
 | `ttest2(x, y)` | `#{t, df, p}` (Welch) |
 | `ttest_paired(x, y)` | `#{t, df, p}` |
 | `ztest(x, mu, sigma)` | `#{z, p}` |
 | `chi2gof(observed[, expected])` | `#{chi2, df, p}` |
-| `chi2test(table)` | `#{chi2, df, p}` (Unabhängigkeit, ohne Yates-Korrektur) |
-| `ci_mean(x[, level])` | `#{mean, lower, upper}` (Standard 0.95) |
+| `chi2test(table)` | `#{chi2, df, p}` (independence, without Yates' correction) |
+| `ci_mean(x[, level])` | `#{mean, lower, upper}` (default 0.95) |
 
-### Lineare Algebra (nalgebra)
-`det`, `trace`, `rank`, `norm(M[, 1 | 2 | "inf" | "fro"])`, `cond`, `solve(A, b)` (bei überbestimmten
-Systemen kleinste Quadrate), `lu(A)` → `#{l, u, p}` mit `P·A = L·U`, `chol(A)` (untere Dreiecksmatrix),
-`pinv`, `eig(A)` → `#{re, im}` (auch komplexe Eigenwerte, absteigend sortiert), `kron`.
-`inv`, `eigs`, `svd`, `qr`, `mtimes` und `transpose` liefert rhai-sci.
+### Linear algebra (nalgebra)
+`det`, `trace`, `rank`, `norm(M[, 1 | 2 | "inf" | "fro"])`, `cond`, `solve(A, b)` (least squares for
+overdetermined systems), `lu(A)` → `#{l, u, p}` with `P·A = L·U`, `chol(A)` (lower triangular matrix),
+`pinv`, `eig(A)` → `#{re, im}` (including complex eigenvalues, sorted in descending order), `kron`.
+`inv`, `eigs`, `svd`, `qr`, `mtimes` and `transpose` are provided by rhai-sci.
 
-### Zufallszahlen
+### Random numbers
 `set_seed(n)`, `randn(n)`, `random_normal(mu, sigma, n)`, `random_uniform(a, b, n)`,
 `random_exp(mu, n)`, `random_poisson(lambda, n)`, `random_binomial(trials, p, n)`.
 
-### Optimierung und Nullstellen (argmin)
-Die Zielfunktion ist eine Rhai-Closure oder `Fn("name")`.
+### Optimization and root finding (argmin)
+The objective function is a Rhai closure or `Fn("name")`.
 
-| Funktion | Verfahren | Ergebnis |
+| Function | Method | Result |
 |---|---|---|
-| `fminsearch(f, x0)` | Nelder-Mead, f bekommt ein Array | `#{x, fval, iterations, converged}` |
+| `fminsearch(f, x0)` | Nelder-Mead, f receives an array | `#{x, fval, iterations, converged}` |
 | `fminbnd(f, a, b)` | Brent | `#{x, fval, iterations, converged}` |
-| `fzero(f, a, b)` | Brent, braucht einen Vorzeichenwechsel | x |
+| `fzero(f, a, b)` | Brent, requires a sign change | x |
 
 ### FFT (rustfft)
-`fft(x)` bzw. `fft(#{re, im})` → `#{re, im}` (unnormiert), `ifft(#{re, im})` (mit 1/n),
+`fft(x)` or `fft(#{re, im})` → `#{re, im}` (unnormalized), `ifft(#{re, im})` (with 1/n),
 `fft_abs(x)`, `fftfreq(n, fs)`.
 
-### Differentialgleichungen (ode_solvers)
-`ode45(f, [t0, t1], y0[, #{rtol, atol, step}])` mit `f(t, y) -> Array` → `#{t: [...], y: [[...], ...]}`.
-Verfahren: Dormand-Prince 5(4) mit Schrittweitensteuerung. Standard: rtol 1e-6, atol 1e-9,
-Ausgabeabstand (t1 - t0) / 100.
+### Differential equations (ode_solvers)
+`ode45(f, [t0, t1], y0[, #{rtol, atol, step}])` with `f(t, y) -> Array` → `#{t: [...], y: [[...], ...]}`.
+Method: Dormand-Prince 5(4) with adaptive step size control. Defaults: rtol 1e-6, atol 1e-9,
+output interval (t1 - t0) / 100.
 
-### Zeit (jiff)
-Zeitpunkte sind **Epoch-Millisekunden (INT)**. Die Zeitzone ist optional als letztes Argument
-(IANA, z. B. `"Europe/Zurich"`), Standard ist UTC. Dauern werden als Text angegeben:
+### Time (jiff)
+Timestamps are **epoch milliseconds (INT)**. The time zone is optional as the last argument
+(IANA, e.g. `"Europe/Zurich"`); the default is UTC. Durations are given as text:
 `"500ms"`, `"30s"`, `"5m"`, `"1h30m"`, `"2d"`, `"1w"`.
 
 `now_ms()`, `parse_datetime(s[, tz])`, `format_datetime(ts, fmt[, tz])`, `duration_ms(d)`,
 `add_duration(ts, d)`, `sub_duration(ts, d)`, `within(ts, now, d)`, `diff_days/diff_hours/diff_minutes(a, b)`,
 `start_of_day(ts[, tz])`, `time_bucket(ts, d)`, `is_business_hours(ts, tz, start_hour, end_hour)`,
-`hour_of_day`, `minute_of_hour`, `day_of_week` (Mo = 1), `day_of_month`, `day_of_year`, `month_of_year`,
+`hour_of_day`, `minute_of_hour`, `day_of_week` (Mon = 1), `day_of_month`, `day_of_year`, `month_of_year`,
 `year_of`, `quarter_of_year`, `week_of_year` (ISO), `is_weekend`.
 
 ### Geo
 `geo_distance_km(lat1, lon1, lat2, lon2)`, `geo_distance_miles`, `geo_in_radius(lat, lon, clat, clon, km)`,
-`geo_bbox_contains(lat, lon, min_lat, min_lon, max_lat, max_lon)` (die Datumsgrenze wird berücksichtigt).
-Berechnet wird mit Haversine auf der Kugel, mittlerer Erdradius 6371.0088 km.
+`geo_bbox_contains(lat, lon, min_lat, min_lon, max_lat, max_lon)` (the antimeridian is taken into account).
+Computed with the haversine formula on a sphere, mean Earth radius 6371.0088 km.
 
-### Text (nur was Rhai nicht selbst kann)
-`regex_match`, `regex_extract` (erste Gruppe, sonst der ganze Treffer, sonst `()`), `regex_find_all`,
-`regex_replace` (`$1` im Ersatz erlaubt), `regex_split`, `levenshtein`, `damerau_levenshtein`,
+### Text (only what Rhai cannot do itself)
+`regex_match`, `regex_extract` (first group, otherwise the whole match, otherwise `()`), `regex_find_all`,
+`regex_replace` (`$1` allowed in the replacement), `regex_split`, `levenshtein`, `damerau_levenshtein`,
 `levenshtein_similarity`, `jaro_winkler`, `dice_similarity`, `string_entropy`.
-Kompilierte Muster werden zwischengespeichert. Die Regex-Engine arbeitet in linearer Zeit und ist damit
-nicht anfällig für ReDoS.
+Compiled patterns are cached. The regex engine runs in linear time and is therefore
+not vulnerable to ReDoS.
 
-## Beispiel: Velocity direkt im Skript
+## Example: velocity directly in the script
 
 ```rhai
 let now = tx.ts;
@@ -142,20 +142,20 @@ let ratio = recent.len() / max(baseline, 1.0);
 ## Tests
 
 ```bash
-cargo test                       # SciPy-Referenzwerte + Verhalten (Null-Regel, Fehler, Seeds)
-python3 tools/gen_reference.py   # Referenzwerte neu erzeugen (numpy, scipy)
+cargo test                       # SciPy reference values + behavior (null rule, errors, seeds)
+python3 tools/gen_reference.py   # regenerate reference values (numpy, scipy)
 ```
 
-## Grenzen
+## Limitations
 
-- Keine symbolische Mathematik.
-- Matrizen werden bei jedem Aufruf zwischen Rhai-Arrays und nalgebra umgewandelt. Für sehr große
-  Matrizen wäre ein eigener Matrixtyp schneller.
-- `ode45` ist für nicht-steife Systeme gedacht; steife Systeme sind noch nicht abgedeckt.
-- Geo rechnet auf der Kugel. Für Vermessungsgenauigkeit wäre ein Ellipsoidmodell nötig.
-- Noch offen (Stufe 2): adaptive Integration, Splines, lineare und quadratische Optimierung,
-  dünnbesetzte Matrizen, automatisches Ableiten.
+- No symbolic mathematics.
+- Matrices are converted between Rhai arrays and nalgebra on every call. For very large
+  matrices, a dedicated matrix type would be faster.
+- `ode45` is intended for non-stiff systems; stiff systems are not yet covered.
+- Geo computes on a sphere. Survey-grade accuracy would require an ellipsoid model.
+- Still open (stage 2): adaptive integration, splines, linear and quadratic programming,
+  sparse matrices, automatic differentiation.
 
-## Lizenz
+## License
 
-Apache License 2.0, siehe [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE).

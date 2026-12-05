@@ -1,4 +1,4 @@
-//! Optimierung und Nullstellen (argmin). Die Zielfunktion ist eine Rhai-Funktion (Closure oder Fn("name")).
+//! Optimization and root finding (argmin). The objective function is a Rhai function (closure or Fn("name")).
 
 use rhai::plugin::*;
 
@@ -9,10 +9,10 @@ use argmin::solver::neldermead::NelderMead;
 use rhai::{Array, FnPtr, Map, NativeCallContext};
 use std::cell::RefCell;
 
-/// Sicherheitsnetz: ein Panic im Loeser wird zum Rhai-Fehler statt die Anwendung abzubrechen.
+/// Safety net: a panic in the solver becomes a Rhai error instead of aborting the application.
 fn guarded<T>(func: &str, run: impl FnOnce() -> T) -> RResult<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
-        .map_err(|_| format!("{func}: interner Fehler im Loeser").into())
+        .map_err(|_| format!("{func}: internal error in the solver").into())
 }
 
 fn converged(s: &TerminationStatus) -> bool {
@@ -35,12 +35,12 @@ pub mod optim {
 
     impl RhaiFn<'_> {
         fn eval(&self, arg: Dynamic) -> Result<f64, Error> {
-            // Nach dem ersten Fehler die Rhai-Funktion nicht mehr aufrufen
+            // After the first error, do not call the Rhai function again
             if let Some(msg) = self.error.borrow().as_ref() {
                 return Err(Error::msg(msg.clone()));
             }
             let out: Dynamic = self.f.call_within_context(self.ctx, (arg,)).map_err(|e| {
-                let msg = format!("{}: Fehler in der Zielfunktion: {e}", self.name);
+                let msg = format!("{}: error in the objective function: {e}", self.name);
                 *self.error.borrow_mut() = Some(msg.clone());
                 Error::msg(msg)
             })?;
@@ -48,7 +48,7 @@ pub mod optim {
                 Ok(Some(v)) => Ok(v),
                 _ => {
                     let msg = format!(
-                        "{}: Zielfunktion muss eine Zahl liefern, erhalten {}",
+                        "{}: objective function must return a number, got {}",
                         self.name,
                         out.type_name()
                     );
@@ -64,9 +64,9 @@ pub mod optim {
         type Param = Vec<f64>;
         type Output = f64;
         fn cost(&self, p: &Vec<f64>) -> Result<f64, Error> {
-            // argmin 0.11 ruft cost() in NelderMead::init mit unwrap() auf. Damit ein Skriptfehler
-            // keinen Panic ausloest, wird er gemerkt (self.0.error) und +inf geliefert; nach dem
-            // Lauf wird der gemerkte Fehler gemeldet.
+            // argmin 0.11 calls cost() in NelderMead::init with unwrap(). So that a script error
+            // does not cause a panic, it is recorded (self.0.error) and +inf is returned; after the
+            // run, the recorded error is reported.
             Ok(self
                 .0
                 .eval(Dynamic::from_array(from_vec(p)))
@@ -83,15 +83,15 @@ pub mod optim {
         }
     }
 
-    /// Minimum einer Funktion mehrerer Variablen ohne Ableitungen (Nelder-Mead, wie MATLAB fminsearch).
-    /// f bekommt ein Array und liefert eine Zahl. Ergebnis: #{x, fval, iterations, converged}.
+    /// Minimum of a multivariate function without derivatives (Nelder-Mead, like MATLAB fminsearch).
+    /// f receives an array and returns a number. Result: #{x, fval, iterations, converged}.
     #[rhai_fn(return_raw)]
     pub fn fminsearch(ctx: NativeCallContext, func: FnPtr, x0: Array) -> RResult<Map> {
         let x0 = vec_strict("fminsearch", &x0)?;
         if x0.is_empty() {
-            return err("fminsearch", "Startpunkt x0 ist leer");
+            return err("fminsearch", "start point x0 is empty");
         }
-        // Start-Simplex wie SciPy: 5 % Schritt je Koordinate, 0.00025 bei 0
+        // initial simplex like SciPy: 5 % step per coordinate, 0.00025 for 0
         let mut simplex = vec![x0.clone()];
         for i in 0..x0.len() {
             let mut p = x0.clone();
@@ -137,13 +137,13 @@ pub mod optim {
         Ok(out)
     }
 
-    /// Minimum einer Funktion einer Variablen im Intervall [a, b] (Brent, wie MATLAB fminbnd).
-    /// Ergebnis: #{x, fval, iterations, converged}.
+    /// Minimum of a univariate function on the interval [a, b] (Brent, like MATLAB fminbnd).
+    /// Result: #{x, fval, iterations, converged}.
     #[rhai_fn(return_raw)]
     pub fn fminbnd(ctx: NativeCallContext, func: FnPtr, a: Dynamic, b: Dynamic) -> RResult<Map> {
         let (a, b) = (req("fminbnd", "a", &a)?, req("fminbnd", "b", &b)?);
         if a >= b {
-            return err("fminbnd", "a muss kleiner als b sein");
+            return err("fminbnd", "a must be less than b");
         }
         let error = RefCell::new(None);
         let problem = Scalar(RhaiFn {
@@ -176,7 +176,7 @@ pub mod optim {
         Ok(out)
     }
 
-    /// Nullstelle einer Funktion einer Variablen im Intervall [a, b] mit Vorzeichenwechsel (Brent, wie MATLAB fzero).
+    /// Root of a univariate function on the interval [a, b] with a sign change (Brent, like MATLAB fzero).
     #[rhai_fn(return_raw)]
     pub fn fzero(ctx: NativeCallContext, func: FnPtr, a: Dynamic, b: Dynamic) -> RResult<Dynamic> {
         let (a, b) = (req("fzero", "a", &a)?, req("fzero", "b", &b)?);
@@ -199,10 +199,7 @@ pub mod optim {
             return Ok(f(b));
         }
         if fa.signum() == fb.signum() {
-            return err(
-                "fzero",
-                format!("kein Vorzeichenwechsel: f({a})={fa}, f({b})={fb}"),
-            );
+            return err("fzero", format!("no sign change: f({a})={fa}, f({b})={fb}"));
         }
         let problem = Scalar(probe);
         let res = guarded("fzero", || {

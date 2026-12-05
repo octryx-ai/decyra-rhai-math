@@ -1,5 +1,5 @@
-//! Lineare Algebra ueber nalgebra. Ergaenzt rhai-sci (inv, eigs, svd, qr),
-//! ohne dessen Namen zu ueberschreiben.
+//! Linear algebra via nalgebra. Complements rhai-sci (inv, eigs, svd, qr)
+//! without overriding its names.
 
 use rhai::plugin::*;
 
@@ -11,11 +11,7 @@ fn square(func: &str, m: &DMatrix<f64>) -> RResult<()> {
     if m.nrows() != m.ncols() {
         return err(
             func,
-            format!(
-                "quadratische Matrix erwartet, erhalten {}x{}",
-                m.nrows(),
-                m.ncols()
-            ),
+            format!("expected a square matrix, got {}x{}", m.nrows(), m.ncols()),
         );
     }
     Ok(())
@@ -25,7 +21,7 @@ fn square(func: &str, m: &DMatrix<f64>) -> RResult<()> {
 pub mod linalg {
     use super::*;
 
-    /// Determinante.
+    /// Determinant.
     #[rhai_fn(return_raw)]
     pub fn det(m: Array) -> RResult<Dynamic> {
         let a = to_dmatrix("det", &m)?;
@@ -33,7 +29,7 @@ pub mod linalg {
         Ok(f(a.determinant()))
     }
 
-    /// Spur (Summe der Diagonale).
+    /// Trace (sum of the diagonal).
     #[rhai_fn(return_raw)]
     pub fn trace(m: Array) -> RResult<Dynamic> {
         let a = to_dmatrix("trace", &m)?;
@@ -41,7 +37,7 @@ pub mod linalg {
         Ok(f(a.trace()))
     }
 
-    /// Rang (SVD, Toleranz wie MATLAB: max(size) * eps * sigma_max).
+    /// Rank (SVD, tolerance like MATLAB: max(size) * eps * sigma_max).
     #[rhai_fn(return_raw)]
     pub fn rank(m: Array) -> RResult<Dynamic> {
         let a = to_dmatrix("rank", &m)?;
@@ -53,13 +49,13 @@ pub mod linalg {
         ))
     }
 
-    /// Frobenius-Norm (Matrix) bzw. euklidische Norm (Vektor).
+    /// Frobenius norm (matrix) or Euclidean norm (vector).
     #[rhai_fn(name = "norm", return_raw)]
     pub fn norm_fro(m: Array) -> RResult<Dynamic> {
         Ok(f(to_dmatrix("norm", &m)?.norm()))
     }
 
-    /// Norm mit Typ: 1, 2, "inf", "fro".
+    /// Norm of the given kind: 1, 2, "inf", "fro".
     #[rhai_fn(name = "norm", return_raw)]
     pub fn norm_kind(m: Array, kind: Dynamic) -> RResult<Dynamic> {
         let a = to_dmatrix("norm", &m)?;
@@ -84,14 +80,14 @@ pub mod linalg {
             other => {
                 return err(
                     "norm",
-                    format!("unbekannter Normtyp '{other}' (1, 2, \"inf\", \"fro\")"),
+                    format!("unknown norm type '{other}' (1, 2, \"inf\", \"fro\")"),
                 )
             }
         };
         Ok(f(v))
     }
 
-    /// Konditionszahl (2-Norm).
+    /// Condition number (2-norm).
     #[rhai_fn(return_raw)]
     pub fn cond(m: Array) -> RResult<Dynamic> {
         let s = to_dmatrix("cond", &m)?.svd(false, false).singular_values;
@@ -103,7 +99,7 @@ pub mod linalg {
         }))
     }
 
-    /// Loest A x = b (LU mit Pivotisierung; ueberbestimmt: kleinste Quadrate per SVD).
+    /// Solves A x = b (LU with pivoting; overdetermined: least squares via SVD).
     #[rhai_fn(return_raw)]
     pub fn solve(a: Array, b: Array) -> RResult<Array> {
         let am = to_dmatrix("solve", &a)?;
@@ -111,20 +107,20 @@ pub mod linalg {
         if am.nrows() != bm.nrows() {
             return err(
                 "solve",
-                format!("A hat {} Zeilen, b hat {}", am.nrows(), bm.nrows()),
+                format!("A has {} rows, b has {}", am.nrows(), bm.nrows()),
             );
         }
         let x = if am.is_square() {
             match am.clone().lu().solve(&bm) {
                 Some(x) => x,
-                None => return err("solve", "Matrix ist singulaer"),
+                None => return err("solve", "matrix is singular"),
             }
         } else {
             am.svd(true, true)
                 .solve(&bm, 1e-12)
                 .map_err(|e| format!("solve: {e}"))?
         };
-        // Vektor rein -> Vektor raus
+        // vector in -> vector out
         if b.first().map(|v| !v.is_array()).unwrap_or(false) {
             Ok(from_vec(x.column(0).as_slice()))
         } else {
@@ -132,7 +128,7 @@ pub mod linalg {
         }
     }
 
-    /// LU-Zerlegung: #{l, u, p} mit P A = L U.
+    /// LU decomposition: #{l, u, p} with P A = L U.
     #[rhai_fn(return_raw)]
     pub fn lu(m: Array) -> RResult<Map> {
         let a = to_dmatrix("lu", &m)?;
@@ -148,14 +144,14 @@ pub mod linalg {
         Ok(out)
     }
 
-    /// Cholesky: untere Dreiecksmatrix L mit A = L L^T. Fehler, wenn A nicht positiv definit.
+    /// Cholesky: lower triangular matrix L with A = L L^T. Error if A is not positive definite.
     #[rhai_fn(return_raw)]
     pub fn chol(m: Array) -> RResult<Array> {
         let a = to_dmatrix("chol", &m)?;
         square("chol", &a)?;
         match a.cholesky() {
             Some(c) => Ok(from_dmatrix(&c.l())),
-            None => err("chol", "Matrix ist nicht symmetrisch positiv definit"),
+            None => err("chol", "matrix is not symmetric positive definite"),
         }
     }
 
@@ -170,8 +166,8 @@ pub mod linalg {
         Ok(from_dmatrix(&p))
     }
 
-    /// Eigenwerte, auch komplexe (Schur-Zerlegung): #{re: [...], im: [...]}.
-    /// Symmetrische Matrizen werden mit dem symmetrischen Verfahren gerechnet (exakt reell).
+    /// Eigenvalues, including complex ones (Schur decomposition): #{re: [...], im: [...]}.
+    /// Symmetric matrices are computed with the symmetric algorithm (exactly real).
     #[rhai_fn(return_raw)]
     pub fn eig(m: Array) -> RResult<Map> {
         let a = to_dmatrix("eig", &m)?;
@@ -188,7 +184,7 @@ pub mod linalg {
                 .map(|c| (c.re, c.im))
                 .collect()
         };
-        // stabile Reihenfolge: absteigend nach Realteil, dann Imaginaerteil
+        // stable order: descending by real part, then by imaginary part
         vals.sort_by(|x, y| {
             y.0.partial_cmp(&x.0)
                 .unwrap_or(std::cmp::Ordering::Equal)
@@ -206,7 +202,7 @@ pub mod linalg {
         Ok(out)
     }
 
-    /// Kronecker-Produkt.
+    /// Kronecker product.
     #[rhai_fn(return_raw)]
     pub fn kron(a: Array, b: Array) -> RResult<Array> {
         Ok(from_dmatrix(

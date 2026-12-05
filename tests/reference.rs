@@ -1,6 +1,6 @@
-//! Vergleicht jeden Fall aus tests/reference.json (erzeugt mit SciPy/NumPy, siehe
-//! tools/gen_reference.py) mit dem Ergebnis in Rhai. rhai-sci ist mit eingebunden,
-//! damit auch das Zusammenspiel geprueft wird.
+//! Compares every case in tests/reference.json (generated with SciPy/NumPy, see
+//! tools/gen_reference.py) with the result in Rhai. rhai-sci is registered as well,
+//! so that the interplay between the two is tested too.
 
 use rhai::packages::Package;
 use rhai::{Dynamic, Engine};
@@ -22,38 +22,33 @@ fn compare(path: &str, got: &Dynamic, exp: &Value, tol: f64) -> Result<(), Strin
                 .ok()
                 .or_else(|| got.as_int().ok().map(|i| i as f64))
                 .ok_or_else(|| {
-                    format!(
-                        "{path}: Zahl erwartet, erhalten {} ({got})",
-                        got.type_name()
-                    )
+                    format!("{path}: expected a number, got {} ({got})", got.type_name())
                 })?;
             let scale = e.abs().max(1.0);
             if (g - e).abs() > tol * scale {
-                return Err(format!(
-                    "{path}: erhalten {g}, erwartet {e} (Toleranz {tol})"
-                ));
+                return Err(format!("{path}: got {g}, expected {e} (tolerance {tol})"));
             }
             Ok(())
         }
         Value::Bool(b) => match got.as_bool() {
             Ok(g) if g == *b => Ok(()),
-            _ => Err(format!("{path}: erhalten {got}, erwartet {b}")),
+            _ => Err(format!("{path}: got {got}, expected {b}")),
         },
         Value::String(s) => {
             if got.to_string() == *s {
                 Ok(())
             } else {
-                Err(format!("{path}: erhalten {got:?}, erwartet {s:?}"))
+                Err(format!("{path}: got {got:?}, expected {s:?}"))
             }
         }
         Value::Array(items) => {
             let arr = got
                 .clone()
                 .into_array()
-                .map_err(|t| format!("{path}: Array erwartet, erhalten {t}"))?;
+                .map_err(|t| format!("{path}: expected an array, got {t}"))?;
             if arr.len() != items.len() {
                 return Err(format!(
-                    "{path}: Laenge {} statt {}",
+                    "{path}: length {} instead of {}",
                     arr.len(),
                     items.len()
                 ));
@@ -67,16 +62,16 @@ fn compare(path: &str, got: &Dynamic, exp: &Value, tol: f64) -> Result<(), Strin
             let map = got
                 .clone()
                 .try_cast::<rhai::Map>()
-                .ok_or_else(|| format!("{path}: Map erwartet, erhalten {}", got.type_name()))?;
+                .ok_or_else(|| format!("{path}: expected a map, got {}", got.type_name()))?;
             for (k, e) in fields {
                 let g = map
                     .get(k.as_str())
-                    .ok_or_else(|| format!("{path}: Feld '{k}' fehlt"))?;
+                    .ok_or_else(|| format!("{path}: field '{k}' missing"))?;
                 compare(&format!("{path}.{k}"), g, e, tol)?;
             }
             Ok(())
         }
-        Value::Null => Err(format!("{path}: null im Referenzfall")),
+        Value::Null => Err(format!("{path}: null in reference case")),
     }
 }
 
@@ -94,15 +89,15 @@ fn reference_values_match_scipy() {
                     failures.push(msg);
                 }
             }
-            Err(err) => failures.push(format!("{expr}: Fehler {err}")),
+            Err(err) => failures.push(format!("{expr}: error {err}")),
         }
     }
     assert!(
         failures.is_empty(),
-        "{} von {} Faellen falsch:\n{}",
+        "{} of {} cases wrong:\n{}",
         failures.len(),
         cases.len(),
         failures.join("\n")
     );
-    println!("{} Referenzfaelle korrekt", cases.len());
+    println!("{} reference cases correct", cases.len());
 }

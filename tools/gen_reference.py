@@ -1,6 +1,6 @@
-"""Erzeugt tests/reference.json: Rhai-Ausdruecke + Erwartungswerte aus SciPy/NumPy.
+"""Generates tests/reference.json: Rhai expressions + expected values from SciPy/NumPy.
 
-Aufruf: python3 tools/gen_reference.py   (braucht numpy, scipy)
+Usage: python3 tools/gen_reference.py   (requires numpy, scipy)
 """
 import json, math, datetime, zoneinfo, pathlib
 import numpy as np
@@ -20,7 +20,7 @@ def case(expr, expected, tol=1e-9):
 def arr(v): return "[" + ", ".join(repr(float(x)) for x in v) + "]"
 def mat(m): return "[" + ", ".join(arr(r) for r in m) + "]"
 
-# --- Verteilungen ---
+# --- Distributions ---
 case("normpdf(0.5)", stats.norm.pdf(0.5)); case("normcdf(1.96)", stats.norm.cdf(1.96)); case("norminv(0.975)", stats.norm.ppf(0.975))
 case("normpdf(1.2, 0.5, 2.0)", stats.norm.pdf(1.2, 0.5, 2.0)); case("normcdf(1.2, 0.5, 2.0)", stats.norm.cdf(1.2, 0.5, 2.0)); case("norminv(0.3, 1.0, 2.0)", stats.norm.ppf(0.3, 1, 2))
 case("tpdf(0.7, 5.0)", stats.t.pdf(0.7, 5)); case("tcdf(2.1, 7.0)", stats.t.cdf(2.1, 7)); case("tinv(0.95, 12.0)", stats.t.ppf(0.95, 12), 1e-8)
@@ -33,11 +33,11 @@ case("betapdf(0.3, 2.0, 5.0)", stats.beta.pdf(0.3, 2, 5)); case("betacdf(0.3, 2.
 case("lognpdf(1.5, 0.2, 0.8)", stats.lognorm.pdf(1.5, 0.8, scale=math.exp(0.2))); case("logncdf(1.5, 0.2, 0.8)", stats.lognorm.cdf(1.5, 0.8, scale=math.exp(0.2))); case("logninv(0.6, 0.2, 0.8)", stats.lognorm.ppf(0.6, 0.8, scale=math.exp(0.2)), 1e-8)
 case("poisspdf(3, 2.5)", stats.poisson.pmf(3, 2.5)); case("poisscdf(3, 2.5)", stats.poisson.cdf(3, 2.5))
 case("binopdf(4, 10, 0.3)", stats.binom.pmf(4, 10, 0.3)); case("binocdf(4, 10, 0.3)", stats.binom.cdf(4, 10, 0.3))
-# --- Spezialfunktionen ---
+# --- Special functions ---
 case("gamma(4.5)", special.gamma(4.5)); case("gammaln(10.5)", special.gammaln(10.5)); case("beta(2.5, 3.5)", special.beta(2.5, 3.5))
 case("erf(0.7)", special.erf(0.7)); case("erfc(0.7)", special.erfc(0.7)); case("erfinv(0.4)", special.erfinv(0.4))
 
-# --- Beschreibende Statistik ---
+# --- Descriptive statistics ---
 x = np.array([2.1, 3.4, 1.9, 5.6, 4.4, 3.3, 2.8, 6.1, 4.0, 3.7]); y = np.array([1.0, 2.2, 1.4, 4.1, 3.9, 2.0, 2.5, 5.2, 3.1, 3.0])
 X, Y = arr(x), arr(y)
 case(f"skewness({X})", stats.skew(x)); case(f"kurtosis({X})", stats.kurtosis(x, fisher=False))
@@ -58,7 +58,7 @@ r = stats.chisquare([18, 22, 30, 30], [20, 20, 25, 35]); case("chi2gof([18, 22, 
 T = [[12, 5, 9], [7, 14, 6]]; c2, p, dof, _ = stats.chi2_contingency(T, correction=False); case("chi2test([[12, 5, 9], [7, 14, 6]])", {"chi2": c2, "df": dof, "p": p})
 lo, hi = stats.t.interval(0.9, n - 1, loc=x.mean(), scale=stats.sem(x)); case(f"ci_mean({X}, 0.9)", {"mean": x.mean(), "lower": lo, "upper": hi})
 
-# --- Lineare Algebra ---
+# --- Linear algebra ---
 A = np.array([[4.0, -2.0, 1.0], [-2.0, 4.0, -2.0], [1.0, -2.0, 4.0]]); B = np.array([[2.0, 1.0, 3.0], [0.5, -1.0, 2.0], [4.0, 0.0, 1.0]])
 case(f"det({mat(B)})", np.linalg.det(B)); case(f"trace({mat(B)})", np.trace(B)); case("rank([[1.0, 2.0], [2.0, 4.0]])", 1)
 case(f"norm({mat(B)})", np.linalg.norm(B)); case(f"norm({mat(B)}, 1)", np.linalg.norm(B, 1)); case(f"norm({mat(B)}, 2)", np.linalg.norm(B, 2)); case(f'norm({mat(B)}, "inf")', np.linalg.norm(B, np.inf))
@@ -76,7 +76,7 @@ s = np.array([1.0, 2.0, 0.5, -1.0, 3.0, 0.0, -2.0, 1.5]); F = np.fft.fft(s)
 case(f"fft({arr(s)})", {"re": F.real, "im": F.imag}); case(f"fft_abs({arr(s)})", np.abs(F))
 case(f"ifft(fft({arr(s)})).re", s); case("fftfreq(8, 100.0)", np.fft.fftfreq(8, 1 / 100)); case("fftfreq(5, 10.0)", np.fft.fftfreq(5, 1 / 10))
 
-# --- Optimierung, ODE (analytisch bekannt) ---
+# --- Optimization, ODE (known analytically) ---
 case("fminsearch(|p| (1.0 - p[0])**2 + 100.0 * (p[1] - p[0]**2)**2, [-1.2, 1.0]).x", [1.0, 1.0], 1e-4)
 case("fminbnd(|x| (x - 2.0)**2 + 1.0, 0.0, 5.0).x", 2.0, 1e-6)
 case("fzero(|x| cos(x) - x, 0.0, 1.0)", 0.7390851332151607, 1e-10)
@@ -92,7 +92,7 @@ case("geo_distance_km(47.3769, 8.5417, 40.7128, -74.0060)", hav(47.3769, 8.5417,
 case("geo_distance_miles(47.3769, 8.5417, 46.2044, 6.1432)", hav(47.3769, 8.5417, 46.2044, 6.1432) / 1.609344)
 case("geo_in_radius(47.37, 8.54, 47.3769, 8.5417, 1.0)", True); case("geo_bbox_contains(10.0, 179.5, 0.0, 170.0, 20.0, -170.0)", True)
 
-# --- Zeit ---
+# --- Time ---
 zh = zoneinfo.ZoneInfo("Europe/Zurich")
 t = datetime.datetime(2026, 3, 29, 1, 30, tzinfo=datetime.timezone.utc); ms = int(t.timestamp() * 1000)
 case('parse_datetime("2026-03-29T01:30:00Z")', ms, 0)
@@ -111,4 +111,4 @@ case('regex_match("ABC-1234", "^[A-Z]{3}-\\\\d{4}$")', True); case('regex_find_a
 
 out = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference.json"
 out.write_text(json.dumps(cases, indent=1))
-print(f"{len(cases)} Faelle -> {out}")
+print(f"{len(cases)} cases -> {out}")

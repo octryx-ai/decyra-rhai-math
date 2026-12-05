@@ -1,4 +1,4 @@
-//! Verhalten jenseits der Zahlenwerte: Null-Regel, Fehler, Reproduzierbarkeit, Zusammenspiel mit rhai-sci.
+//! Behavior beyond numeric values: null rule, errors, reproducibility, interplay with rhai-sci.
 
 use rhai::packages::Package;
 use rhai::{Dynamic, Engine};
@@ -18,10 +18,10 @@ fn eval(s: &str) -> Dynamic {
 
 fn fails(s: &str, contains: &str) {
     match engine().eval::<Dynamic>(s) {
-        Ok(v) => panic!("{s}: Fehler erwartet, erhalten {v}"),
+        Ok(v) => panic!("{s}: expected an error, got {v}"),
         Err(e) => assert!(
             e.to_string().contains(contains),
-            "{s}: Meldung '{e}' enthaelt nicht '{contains}'"
+            "{s}: message '{e}' does not contain '{contains}'"
         ),
     }
 }
@@ -39,7 +39,7 @@ fn null_scalar_propagates() {
         "regex_match((), \"a\")",
         "within((), 1000, \"5m\")",
     ] {
-        assert!(eval(s).is_unit(), "{s} sollte () liefern");
+        assert!(eval(s).is_unit(), "{s} should return ()");
     }
 }
 
@@ -53,7 +53,7 @@ fn null_aggregates_skip() {
     assert!(eval("skewness([(), ()])").is_unit());
     assert!(eval("quantile([], 0.5)").is_unit());
     assert!(eval("entropy([(), ()])").is_unit());
-    // zscore laesst () an seiner Stelle stehen
+    // zscore leaves () in its position
     let z = eval("zscore([1.0, (), 3.0])").into_array().unwrap();
     assert!(z[1].is_unit());
     assert!((z[0].as_float().unwrap() + std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
@@ -72,35 +72,29 @@ fn null_pairs_are_dropped() {
 
 #[test]
 fn null_in_matrix_is_error() {
-    fails("det([[1.0, ()], [3.0, 4.0]])", "Element 1 ist ()");
-    fails("fft([1.0, ()])", "ist ()");
+    fails("det([[1.0, ()], [3.0, 4.0]])", "element 1 is ()");
+    fails("fft([1.0, ()])", "is ()");
 }
 
 #[test]
 fn invalid_parameters_are_errors() {
-    fails("normpdf(0.0, 0.0, -1.0)", "normpdf: ungueltige Parameter");
-    fails("norminv(1.5)", "nicht in [0, 1]");
-    fails("poisspdf(2.5, 1.0)", "ganze Zahl");
+    fails("normpdf(0.0, 0.0, -1.0)", "normpdf: invalid parameters");
+    fails("norminv(1.5)", "not in [0, 1]");
+    fails("poisspdf(2.5, 1.0)", "integer");
     fails(
         "chol([[1.0, 2.0], [2.0, 1.0]])",
-        "nicht symmetrisch positiv definit",
+        "not symmetric positive definite",
     );
-    fails("solve([[1.0, 2.0], [2.0, 4.0]], [1.0, 2.0])", "singulaer");
-    fails("det([[1.0, 2.0, 3.0]])", "quadratische Matrix");
-    fails(
-        "fzero(|x| x * x + 1.0, -1.0, 1.0)",
-        "kein Vorzeichenwechsel",
-    );
-    fails("duration_ms(\"5x\")", "unbekannte Einheit");
-    fails("hour_of_day(0, \"Mars/Olympus\")", "unbekannte Zeitzone");
-    fails("regex_match(\"a\", \"(\")", "ungueltiges Muster");
-    fails(
-        "geo_distance_km(95.0, 0.0, 0.0, 0.0)",
-        "ausserhalb [-90, 90]",
-    );
+    fails("solve([[1.0, 2.0], [2.0, 4.0]], [1.0, 2.0])", "singular");
+    fails("det([[1.0, 2.0, 3.0]])", "square matrix");
+    fails("fzero(|x| x * x + 1.0, -1.0, 1.0)", "no sign change");
+    fails("duration_ms(\"5x\")", "unknown unit");
+    fails("hour_of_day(0, \"Mars/Olympus\")", "unknown time zone");
+    fails("regex_match(\"a\", \"(\")", "invalid pattern");
+    fails("geo_distance_km(95.0, 0.0, 0.0, 0.0)", "outside [-90, 90]");
     fails(
         "ode45(|t, y| [y[0], y[0]], [0.0, 1.0], [1.0])",
-        "liefert 2 Werte, erwartet 1",
+        "returns 2 values, expected 1",
     );
 }
 
@@ -108,12 +102,12 @@ fn invalid_parameters_are_errors() {
 fn callback_errors_surface() {
     fails("fminsearch(|p| p[0] + \"x\", [1.0])", "fminsearch");
     fails(
-        "fminsearch(|p| \"keine Zahl\", [1.0])",
-        "muss eine Zahl liefern",
+        "fminsearch(|p| \"not a number\", [1.0])",
+        "must return a number",
     );
     fails(
-        "ode45(|t, y| throw \"kaputt\", [0.0, 1.0], [1.0])",
-        "kaputt",
+        "ode45(|t, y| throw \"broken\", [0.0, 1.0], [1.0])",
+        "broken",
     );
 }
 
@@ -125,11 +119,11 @@ fn seeded_random_is_reproducible() {
     let n = eval("set_seed(7); let x = randn(20000); mean(x)")
         .as_float()
         .unwrap();
-    assert!(n.abs() < 0.05, "Mittelwert {n}");
+    assert!(n.abs() < 0.05, "mean {n}");
     let p = eval("set_seed(7); let x = random_poisson(3.0, 20000); mean(x)")
         .as_float()
         .unwrap();
-    assert!((p - 3.0).abs() < 0.1, "Poisson-Mittelwert {p}");
+    assert!((p - 3.0).abs() < 0.1, "Poisson mean {p}");
 }
 
 #[test]
@@ -150,12 +144,12 @@ fn lu_reconstructs_matrix() {
 
 #[test]
 fn works_together_with_rhai_sci() {
-    // rhai-sci inv + unsere det: det(inv(A)) = 1/det(A)
+    // rhai-sci inv + our det: det(inv(A)) = 1/det(A)
     let v = eval("let a = [[2.0, 1.0], [1.0, 3.0]]; det(inv(a)) * det(a)")
         .as_float()
         .unwrap();
     assert!((v - 1.0).abs() < 1e-12);
-    // rhai-sci linspace als Eingabe fuer fft_abs
+    // rhai-sci linspace as input for fft_abs
     assert_eq!(
         eval("fft_abs(linspace(0.0, 1.0, 16)).len()")
             .as_int()
