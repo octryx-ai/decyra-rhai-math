@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.80"
 description = "Mathematik, Statistik, Optimierung, FFT, ODE, Zeit, Geo und Text fuer Rhai – Ergaenzung zu rhai-sci"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
+repository = "https://github.com/octryx-ai/decyra-rhai-math"
 publish = false
 
 [dependencies]

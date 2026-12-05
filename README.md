@@ -155,3 +155,7 @@ python3 tools/gen_reference.py   # Referenzwerte neu erzeugen (numpy, scipy)
 - Geo rechnet auf der Kugel. Für Vermessungsgenauigkeit wäre ein Ellipsoidmodell nötig.
 - Noch offen (Stufe 2): adaptive Integration, Splines, lineare und quadratische Optimierung,
   dünnbesetzte Matrizen, automatisches Ableiten.
+
+## Lizenz
+
+Apache License 2.0, siehe [LICENSE](LICENSE).
